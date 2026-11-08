@@ -1,3 +1,5 @@
+import { htmlHasToolLeak, readableLeakText } from "@/lib/fullstack";
+
 /** Preview sécurisée : runtime sans JWT — bridge postMessage vers le parent Okapi. */
 
 export const OKAPI_RUNTIME_MARKER = "data-okapi-runtime";
@@ -49,7 +51,7 @@ export type OkapiMemDumpResponse = {
 export function stripOkapiRuntime(html: string): string {
   if (!html) return html;
   let out = html.replace(
-    /<script[^>]*data-okapi-runtime="1"[^>]*>[\s\S]*?<\/script>/gi,
+    /<(script|style)[^>]*data-okapi-runtime="1"[^>]*>[\s\S]*?<\/\1>/gi,
     "",
   );
   // Filet : ancien runtime avec TOKEN en clair
@@ -247,10 +249,48 @@ export function buildOkapiRuntimeScript(opts: {
 </script>`;
 }
 
+function escapePreviewText(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/** Page lisible quand app.html contient un faux appel d’outil. */
+function recoverLeakedPreview(html: string) {
+  const clean = html.match(/<!DOCTYPE html[\s\S]*?<\/html>/i);
+  if (clean && !htmlHasToolLeak(clean[0])) return clean[0];
+  const lines = readableLeakText(html).split("\n").filter(Boolean);
+  if (lines.length < 2) return html;
+  const [title, ...rest] = lines;
+  const blocks = rest
+    .map(
+      (line) =>
+        `<p class="text-base leading-relaxed text-zinc-700">${escapePreviewText(line)}</p>`,
+    )
+    .join("\n");
+  return `<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<script src="https://cdn.tailwindcss.com"></script>
+<style>body{font-family:Georgia,serif}</style>
+</head>
+<body class="min-h-dvh bg-stone-50 text-zinc-900">
+<main class="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center px-4 py-16 sm:px-8">
+<h1 class="text-3xl font-bold sm:text-5xl">${escapePreviewText(title)}</h1>
+<div class="mt-6 grid gap-3">${blocks}</div>
+</main>
+</body>
+</html>`;
+}
+
 /** Rend le HTML généré affichable dans l’iframe Preview (CSP + sandbox). */
 export function preparePreviewHtml(html: string): string {
   let out = html.trim();
   if (!out) return out;
+  if (htmlHasToolLeak(out)) out = recoverLeakedPreview(out);
   out = out.replace(/^```(?:html)?\s*/i, "").replace(/```\s*$/i, "").trim();
   if (!/<html[\s>]/i.test(out) && /&lt;html[\s>]/i.test(out)) {
     out = out
@@ -302,14 +342,15 @@ export function injectOkapiRuntime(
     projectId: opts.projectId,
     parentOrigin,
   });
+  const fill = `<style ${OKAPI_RUNTIME_MARKER}="1">html,body{min-height:100%;min-height:100dvh;margin:0;}</style>`;
   // En tête de <head> : le pont Okapi et la mémoire existent avant les scripts générés.
   if (/<head[^>]*>/i.test(cleaned)) {
-    return cleaned.replace(/<head([^>]*)>/i, `<head$1>\n${script}`);
+    return cleaned.replace(/<head([^>]*)>/i, `<head$1>\n${fill}\n${script}`);
   }
   if (/<body[^>]*>/i.test(cleaned)) {
-    return cleaned.replace(/<body([^>]*)>/i, `<body$1>\n${script}`);
+    return cleaned.replace(/<body([^>]*)>/i, `<body$1>\n${fill}\n${script}`);
   }
-  return `${script}\n${cleaned}`;
+  return `${fill}\n${script}\n${cleaned}`;
 }
 
 export function isOkapiPreviewApiRequest(

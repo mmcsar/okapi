@@ -2,14 +2,31 @@
 
 const KEY = "okapi-session-memory-v1";
 const MAX_EVENTS = 16;
-const MAX_TURN = 700;
+/** Assez long pour une note de calcul complète, pas seulement un extrait. */
+const MAX_TURN = 12_000;
 const MAX_NOTE = 900;
 const MAX_JSON = 1_400_000;
+
+export type SessionCalendar = {
+  year: number;
+  holidays: boolean;
+};
 
 export type SessionTurn = {
   role: "user" | "assistant";
   text: string;
+  calendar?: SessionCalendar;
 };
+
+function cleanCalendar(value: unknown): SessionCalendar | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const year = Number((value as { year?: unknown }).year);
+  if (!Number.isFinite(year) || year < 2000 || year > 2100) return undefined;
+  return {
+    year,
+    holidays: Boolean((value as { holidays?: unknown }).holidays),
+  };
+}
 
 export type SessionArtifact = {
   title: string;
@@ -49,7 +66,22 @@ export function readSessionMemory(): SessionMemory | null {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SessionMemory;
-    if (!parsed || parsed.v !== 1) return null;
+    if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.events)) return null;
+    parsed.events = parsed.events
+      .filter(
+        (event) =>
+          event &&
+          (event.role === "user" || event.role === "assistant") &&
+          typeof event.text === "string" &&
+          event.text.trim(),
+      )
+      .slice(-MAX_EVENTS)
+      .map((event) => {
+        const calendar = cleanCalendar(event.calendar);
+        return calendar
+          ? { role: event.role, text: event.text, calendar }
+          : { role: event.role, text: event.text };
+      });
     return parsed;
   } catch {
     return null;
@@ -64,10 +96,15 @@ export function writeSessionMemory(input: {
   const events = input.events
     .filter((event) => event.text.trim())
     .slice(-MAX_EVENTS)
-    .map((event) => ({
-      role: event.role,
-      text: event.text.slice(0, MAX_TURN),
-    }));
+    .map((event) => {
+      const calendar = cleanCalendar(event.calendar);
+      const turn: SessionTurn = {
+        role: event.role,
+        text: event.text.slice(0, MAX_TURN),
+      };
+      if (calendar) turn.calendar = calendar;
+      return turn;
+    });
   let artifact = input.artifact;
   let payload: SessionMemory = {
     v: 1,
@@ -105,7 +142,27 @@ export function writeSessionMemory(input: {
     }
     window.localStorage.setItem(KEY, raw);
   } catch {
-    /* quota / private mode */
+    try {
+      const slim: SessionMemory = {
+        ...payload,
+        events: payload.events.map((event) => ({
+          role: event.role,
+          text: event.text.slice(0, 2_000),
+          ...(event.calendar ? { calendar: event.calendar } : {}),
+        })),
+        artifact: payload.artifact
+          ? {
+              title: payload.artifact.title,
+              sector: payload.artifact.sector,
+              files: payload.artifact.files,
+              note: payload.artifact.note,
+            }
+          : null,
+      };
+      window.localStorage.setItem(KEY, JSON.stringify(slim));
+    } catch {
+      /* quota / private mode */
+    }
   }
 }
 

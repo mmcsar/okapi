@@ -7,14 +7,14 @@ import {
   isSpeechSynthesisSupported,
   speakText,
   stopSpeaking,
+  unlockSpeech,
   type SpeechRecognitionLike,
 } from "@/lib/audio";
-import { detectSpeechLocale } from "@/lib/i18n";
 
 export function useOkapiAudio(
   onTranscript: (text: string, isFinal: boolean) => void,
   listenLocale = "fr-FR",
-  /** null = choisir la voix selon le texte (mode Auto). */
+  /** null ou français = voix française. Une autre langue des réglages est respectée. */
   speakLocale: string | null = null,
 ) {
   const [listening, setListening] = useState(false);
@@ -75,6 +75,11 @@ export function useOkapiAudio(
       return;
     }
 
+    const synthBusy =
+      typeof window !== "undefined" &&
+      Boolean(
+        window.speechSynthesis?.speaking || window.speechSynthesis?.pending,
+      );
     stopSpeaking();
     setSpeaking(false);
     setAudioError(null);
@@ -111,10 +116,13 @@ export function useOkapiAudio(
         return;
       }
       const map: Record<string, string> = {
-        "not-allowed": "Micro bloqué. Autorise le micro dans le navigateur.",
-        "no-speech": "Aucune voix détectée. Réessaie.",
+        "not-allowed":
+          "Micro bloqué. Autorise le micro pour Okapi dans les réglages du téléphone.",
+        "service-not-allowed":
+          "Micro bloqué. Ouvre Okapi dans Safari ou Chrome, puis autorise le micro.",
+        "no-speech": "Aucune voix détectée. Réessaie en parlant plus près.",
         "audio-capture": "Micro introuvable.",
-        network: "Erreur réseau dictée.",
+        network: "La dictée a besoin du réseau. Réessaie.",
       };
       setAudioError(map[event.error] ?? `Erreur audio : ${event.error}`);
       setListening(false);
@@ -133,13 +141,17 @@ export function useOkapiAudio(
     };
 
     recognitionRef.current = recognition;
-    try {
-      recognition.start();
-      setListening(true);
-    } catch {
-      setAudioError("Impossible de démarrer le micro.");
-      setListening(false);
-    }
+    const begin = () => {
+      try {
+        recognition.start();
+        setListening(true);
+      } catch {
+        setAudioError("Impossible de démarrer le micro.");
+        setListening(false);
+      }
+    };
+    if (synthBusy) window.setTimeout(begin, 120);
+    else begin();
   }, []);
 
   const toggleListen = useCallback(() => {
@@ -150,12 +162,24 @@ export function useOkapiAudio(
   const speak = useCallback((text: string) => {
     if (!text.trim()) return;
     setAudioError(null);
-    const preferred =
-      speakLocaleRef.current || listenLocaleRef.current || "fr-FR";
-    const lang = detectSpeechLocale(text, preferred);
+    const explicit = speakLocaleRef.current;
+    const lang =
+      !explicit || explicit.startsWith("fr") || explicit.startsWith("ln")
+        ? "fr-FR"
+        : explicit;
     const ok = speakText(text, {
       lang,
-      onend: () => setSpeaking(false),
+      onend: () => {
+        const synth = window.speechSynthesis;
+        if (synth?.speaking || synth?.pending) return;
+        setSpeaking(false);
+      },
+      onfail: () => {
+        setSpeaking(false);
+        setAudioError(
+          "La voix française n’a pas démarré. Réessaie dans un instant.",
+        );
+      },
     });
     if (!ok) {
       setAudioError("Lecture vocale non supportée.");
@@ -177,6 +201,10 @@ export function useOkapiAudio(
     [speak, speaking, stopSpeak],
   );
 
+  const primeVoice = useCallback(() => {
+    unlockSpeech();
+  }, []);
+
   return {
     listening,
     speaking,
@@ -189,5 +217,6 @@ export function useOkapiAudio(
     speak,
     stopSpeak,
     toggleSpeak,
+    primeVoice,
   };
 }

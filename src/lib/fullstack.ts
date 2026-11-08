@@ -123,6 +123,32 @@ function nonEmpty(s: string | null, min = 20): string | null {
   return s;
 }
 
+/** Faux appel d’outil collé dans app.html (old_string, file_path). */
+export function htmlHasToolLeak(html: string) {
+  return /tool_call|old_string\s*=|file_path\s*=\s*['"][^'"]+\.html/i.test(html);
+}
+
+/** Texte lisible d’un HTML corrompu, pour reconstruire la page. */
+export function readableLeakText(html: string) {
+  const text = html
+    .replace(/\\n/g, "\n")
+    .replace(/\\t/g, " ")
+    .replace(/<\|[^|>]*\|>/g, "\n")
+    .replace(/<[^>]+>/g, "\n");
+  return text
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter((line) => {
+      if (line.length < 2) return false;
+      if (/^(edit|old_string|new_string|file_path)$/i.test(line)) return false;
+      if (/^\[?edit\b/i.test(line)) return false;
+      if (/file_path\s*=|old_string\s*=|new_string\s*=/i.test(line)) return false;
+      return true;
+    })
+    .slice(0, 40)
+    .join("\n");
+}
+
 /** Close truncated HTML so the Preview iframe still renders. */
 export function ensureHtmlDocument(html: string) {
   let out = html.trim();
@@ -136,6 +162,10 @@ export function ensureHtmlDocument(html: string) {
 
 export function extractHtmlDocument(text: string) {
   const trimmed = text.trim();
+  if (htmlHasToolLeak(trimmed)) {
+    const clean = trimmed.match(/<!DOCTYPE html[\s\S]*?<\/html>/i);
+    if (clean && !htmlHasToolLeak(clean[0])) return clean[0].trim();
+  }
   const fenceHtml = trimmed.match(/```(?:html)?\s*([\s\S]*?)```/i);
   if (fenceHtml?.[1]?.toLowerCase().includes("<html")) {
     return ensureHtmlDocument(fenceHtml[1]);

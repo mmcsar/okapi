@@ -24,7 +24,8 @@ export const OKAPI_PRODUCT_DESIGN = `DESIGN — vrai site ou vraie app, pas une 
 - Contenu d’exemple spécifique au brief (noms, prix en CDF pour une boutique, Kinshasa ou Gombe si c’est local). Pas de lorem ipsum, pas de TODO.
 - Un site a un hero, au moins deux sections de contenu, et une action claire (contact, commande, paiement). Une app a au moins deux écrans (liste + formulaire ou détail) avec une navigation qui change vraiment de vue.
 - Photos: https://picsum.photos/seed/MOT_ANGLAIS_UNIQUE/1200/800 — un seed différent par image, 4 images maximum. Jamais image.pollinations.ai, jamais un src vide.
-- Listes et formulaires passent par window.Okapi.list/create. États vide, chargement et erreur visibles.`;
+- Listes et formulaires passent par window.Okapi.list/create. États vide, chargement et erreur visibles.
+- Responsive: meta viewport width=device-width. Classes de base pour un téléphone 360px, puis sm: et md: (colonnes, nav en ligne, titres plus grands). Pas de largeur fixe qui dépasse l’écran.`;
 
 /**
  * Sites vitrine / landing — une composition marketing, pas un dashboard.
@@ -36,7 +37,7 @@ export const OKAPI_VITRINE_DESIGN = `VITRINE / LANDING (RDC) — non-négociable
 - Typo expressive (pas Inter / Roboto / Arial). Palette métier claire — éviter purple-on-white et glow violet.
 - Sections suivantes (une idée chacune): Services ou Offre · Preuve / galerie · Contact (WhatsApp + téléphone RDC + adresse quartier).
 - CTA WhatsApp réaliste (wa.me/243…) si contact commercial. Prix en CDF si tarif affiché.
-- Footer simple: nom, ville (Kinshasa / Lubumbashi…), liens. Mobile-first.
+- Footer simple: nom, ville (Kinshasa / Lubumbashi…), liens. Une colonne sur téléphone, grille à partir de sm:.
 - Contenu 100 % inventé mais crédible pour le brief (noms congolais, lieux réels). Zéro lorem ipsum.
 - Si c’est une vitrine pure: une page scroll, pas une mini-app multi-écrans. Formulaires contact → window.Okapi.create('leads') ou lien WhatsApp.`;
 
@@ -69,13 +70,48 @@ export function wantsWebsiteBrief(text: string): boolean {
   return siteish && !appish;
 }
 
+/**
+ * Page HTML + CSS + Tailwind + JS, sans app métier.
+ * « fais du html css tailwind js » ne doit pas devenir un CRUD React/SQL.
+ */
+export function wantsFrontendBrief(text: string): boolean {
+  const m = stripAccents(text);
+  if (
+    /\b(sql|schema|api\.ts|react|next\.?js|flutter|python|fullstack|base de donnees)\b/.test(
+      m,
+    )
+  ) {
+    return false;
+  }
+  const hasHtml = /\bhtml\b/.test(m);
+  const hasCss = /\bcss\b/.test(m);
+  const hasTw = /\btailwind\b/.test(m);
+  const hasJs = /\bjavascript\b/.test(m) || /\bjs\b/.test(m);
+  const hits = [hasHtml, hasCss, hasTw, hasJs].filter(Boolean).length;
+  return hits >= 2 || (hasHtml && (hasTw || hasCss || hasJs));
+}
+
+/** Une seule page : HTML, CSS, Tailwind CDN, JavaScript. */
+export const OKAPI_FRONTEND_CONTRACT = `FRONTEND (the product is app.html only — HTML + CSS + Tailwind + JavaScript):
+- One complete document: <!DOCTYPE html> … </html>. Do not stop inside a tag or a script.
+- <head> contains BOTH:
+  1) <script src="https://cdn.tailwindcss.com"></script>
+  2) a <style> block with real CSS (font, a custom class, a hover or a layout rule).
+- The body is laid out with Tailwind classes (flex or grid, padding, type scale, colors). Not one centered card on a purple gradient.
+- Before </body>, one <script> WITHOUT src. It uses document.querySelector and addEventListener. A button, menu, or form must change the page (classList, text, or a list kept in a variable). Close </script>.
+- Do not call window.Okapi and do not use localStorage unless the user asked to save data.
+- Do not add React, Next, SQL, or api.ts. If the JSON needs other keys, leave them out or under 12 lines. All the tokens go to app.html.
+- Visible copy matches the brief. No lorem ipsum.
+- Responsive: <meta name="viewport" content="width=device-width, initial-scale=1">. Phone layout first (360px). Use sm: and md: so nav, grid, and titles change on a larger screen. Buttons w-full sm:w-auto. Images w-full. No fixed width over 360px.`;
+
 /** Ce que Preview doit montrer pour un site — app.html d’abord, le reste court. */
 export const OKAPI_WEBSITE_CONTRACT = `WEBSITE (app.html is the product — spend the tokens here):
 - One scrolling page, not a dashboard and not a multi-screen admin.
 - Required in app.html: <header> with the brand, one <h1> hero, one sentence, one CTA (https://wa.me/243… or tel:+243…), one large image https://picsum.photos/seed/UNIQUE_ENGLISH/1400/900, then at least two <section> (offre, preuve or galerie, contact), then <footer> with a real city (Kinshasa, Lubumbashi…).
 - Tailwind CDN in <head>. One Google font that is not Inter, Roboto, or Arial (Fraunces, Newsreader, or Outfit).
 - Copy is specific and credible (Congolese names, a quartier, CDF if a price is shown). Zero lorem ipsum, zero « Votre titre », zero purple gradient card as the whole page.
-- Companion files (App.tsx, app/page.tsx, schema.sql, api.ts, package.json, README.md) stay SHORT — under 40 lines each — so app.html can finish. A contact form may call window.Okapi.create('leads'). Do not invent a catalog CRUD.`;
+- Companion files (App.tsx, app/page.tsx, schema.sql, api.ts, package.json, README.md) stay SHORT — under 40 lines each — so app.html can finish. A contact form may call window.Okapi.create('leads'). Do not invent a catalog CRUD.
+- Responsive: viewport meta width=device-width. One column on a phone, sm:grid-cols-2 (or md:) on a larger screen. Header links stack or hide in a menu until md:flex. Hero title text-3xl sm:text-5xl. No horizontal scroll.`;
 
 /** Ce que Preview doit montrer pour une app — navigation qui change vraiment d’écran. */
 export const OKAPI_APP_CONTRACT = `APP (app.html must work in Preview without reading the other files):
@@ -94,7 +130,18 @@ export const OKAPI_APP_CONTRACT = `APP (app.html must work in Preview without re
 - If the brief has a list, that screen shows 2 real sample rows immediately (names, prices in CDF when it is a sale), then refreshes from window.Okapi.list. Empty, loading, and error text are real elements, not comments.
 - If the brief has a form, it checks required fields, then Okapi.create, then returns to the list. try/catch shows the error element. list rows are flat { id, name, ... } — never row.data.
 - Include the screens the brief asked for. Do not add a different product to reach 3 screens. Tailwind CDN. No single centered card, no lorem, no purple-on-white mock.
+- Responsive: viewport meta width=device-width. Nav and screens fit a 360px phone (stacked, w-full buttons). From sm: or md:, nav is a row and lists use 2 columns. No fixed width over 360px.
 - If the JSON must be shorter, shorten README and api.ts. Never cut app.html before </html>.`;
+
+/** Page sans viewport ou sans breakpoint : illisible sur téléphone. */
+export function htmlNeedsResponsiveFix(html: string) {
+  const viewport =
+    /name=["']viewport["']/i.test(html) && /width\s*=\s*device-width/i.test(html);
+  const breaks =
+    /\b(?:sm|md|lg):/.test(html) ||
+    /@media[^{]*(?:min|max)-width/i.test(html);
+  return !viewport || !breaks;
+}
 
 function stripAccents(text: string) {
   return text
@@ -152,7 +199,7 @@ function countTag(html: string, open: RegExp, close: RegExp) {
  */
 export function assessGenerateQuality(
   artifacts: OkapiGenerateArtifacts,
-  opts: { mode: GenerateMode; raw: string },
+  opts: { mode: GenerateMode; raw: string; brief?: string; debug?: boolean },
 ): GenerateQualityIssue[] {
   const issues: GenerateQualityIssue[] = [];
   const html = artifacts.html?.trim() || "";
@@ -167,12 +214,17 @@ export function assessGenerateQuality(
     return issues;
   }
 
-  if (html.length < 1800) {
+  const frontend = wantsFrontendBrief(opts.brief || "");
+  const debug = Boolean(opts.debug);
+
+  if (html.length < (frontend || debug ? 900 : 1800)) {
     issues.push({
       code: "too_short",
-      detail: "HTML is too short to be a usable website or app. Add navigation, real sections, and sample content.",
+      detail: frontend
+        ? "HTML is too short. Finish Tailwind layout, a <style> block, and a <script> that reacts to a click."
+        : "HTML is too short to be a usable website or app. Add navigation, real sections, and sample content.",
     });
-  } else if (opts.mode === "fullstack" && html.length < 2400) {
+  } else if (!debug && !frontend && opts.mode === "fullstack" && html.length < 2400) {
     issues.push({
       code: "too_thin",
       detail: "Fullstack HTML is too thin for a robust multi-screen product.",
@@ -203,7 +255,46 @@ export function assessGenerateQuality(
     });
   }
 
-  if (opts.mode === "fullstack") {
+  if (/tool_call|old_string\s*=|file_path\s*=\s*['"][^'"]+\.html/i.test(html)) {
+    issues.push({
+      code: "html_corrupted",
+      detail:
+        "HTML contains a tool-call or old_string leak. Rebuild one complete responsive document from the readable copy. Do not keep that syntax.",
+    });
+  }
+
+  if (htmlNeedsResponsiveFix(html)) {
+    issues.push({
+      code: "html_not_responsive",
+      detail:
+        "Add <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"> and Tailwind sm:/md: classes so the page stacks on a phone and uses columns on a larger screen.",
+    });
+  }
+
+  if (frontend && !/cdn\.tailwindcss\.com/i.test(html)) {
+    issues.push({
+      code: "html_missing_tailwind",
+      detail: "Load Tailwind from https://cdn.tailwindcss.com and use its classes.",
+    });
+  }
+  if (frontend && !/<style\b/i.test(html)) {
+    issues.push({
+      code: "html_missing_css",
+      detail: "Add a <style> block with custom CSS next to the Tailwind classes.",
+    });
+  }
+  if (
+    frontend &&
+    !/<script\b(?![^>]*\bsrc=)[^>]*>[\s\S]{40,}<\/script>/i.test(html)
+  ) {
+    issues.push({
+      code: "html_missing_js",
+      detail:
+        "Add one <script> without src, using querySelector and addEventListener, and close it.",
+    });
+  }
+
+  if (opts.mode === "fullstack" && !frontend) {
     if (!artifacts.sql) {
       issues.push({
         code: "missing_sql",
@@ -258,7 +349,7 @@ export function assessGenerateQuality(
     /\.addEventListener\s*\(\s*['"]submit['"]/i.test(html) ||
     /Okapi\.(list|create)\s*\(/i.test(html);
 
-  if (looksInteractive && usesLocalStorage && !usesOkapi) {
+  if (!debug && !frontend && looksInteractive && usesLocalStorage && !usesOkapi) {
     issues.push({
       code: "localstorage_without_okapi",
       detail:
@@ -266,7 +357,7 @@ export function assessGenerateQuality(
     });
   }
 
-  if (looksInteractive && !usesOkapi) {
+  if (!debug && !frontend && looksInteractive && !usesOkapi) {
     issues.push({
       code: "interactive_without_okapi",
       detail:
@@ -282,7 +373,7 @@ export function assessGenerateQuality(
     });
   }
 
-  if (!/<nav\b|<header\b/i.test(html)) {
+  if (!debug && !frontend && !/<nav\b|<header\b/i.test(html)) {
     issues.push({
       code: "missing_nav",
       detail: "Missing a header or navigation so the product feels like a real site or app.",
@@ -294,7 +385,7 @@ export function assessGenerateQuality(
     /hero|accueil|bienvenue|notre (offre|mission|histoire)|services|contact/i.test(
       html,
     ) && !/window\.Okapi\.(list|create)\s*\(\s*['"]products['"]/i.test(html);
-  if (looksLikeMarketingSite) {
+  if (!debug && !frontend && looksLikeMarketingSite) {
     if (
       !/<section\b/i.test(html) ||
       (html.match(/<section\b/gi) || []).length < 2
@@ -317,6 +408,7 @@ export function assessGenerateQuality(
   }
 
   if (
+    !frontend &&
     opts.mode === "fullstack" &&
     looksInteractive &&
     !/\b(empty|vide|loading|chargement|erreur|error|toast)\b/i.test(html)
@@ -353,6 +445,11 @@ export function shouldRepairGenerate(issues: GenerateQualityIssue[]) {
       "missing_nav",
       "vitrine_too_thin",
       "vitrine_no_cta",
+      "html_missing_tailwind",
+      "html_missing_css",
+      "html_missing_js",
+      "html_not_responsive",
+      "html_corrupted",
     ].includes(i.code),
   );
 }
@@ -396,7 +493,7 @@ Rules for this repair:
 2. Keep the same product as the request. Do not swap it for another métier or a generic template.
 3. Prefer completing / closing truncated content over rewriting everything.
 4. Always finish completely — never cut off mid-tag.
-5. If localStorage was used for lists/forms: replace with window.Okapi.list/create/update/remove. list returns flat rows [{id,...fields}] — never row.data. Empty list → empty state + optional seed create.
+5. ${wantsFrontendBrief(opts.message) ? "Keep https://cdn.tailwindcss.com, a <style> block, and one closed <script> with querySelector and addEventListener. Do not add window.Okapi." : "If localStorage was used for lists/forms: replace with window.Okapi.list/create/update/remove. list returns flat rows [{id,...fields}] — never row.data. Empty list → empty state + optional seed create."}
 6. Make the product more robust: multi-screen nav if missing, empty/loading/error UI, real SQL CREATE TABLE, non-empty React/API stubs.
 7. ${formatHint}
 

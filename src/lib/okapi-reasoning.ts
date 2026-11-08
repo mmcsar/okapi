@@ -71,7 +71,7 @@ export function okapiTurnBrief(message: string, historyCount = 0): string {
     `- Identifie le besoin (chiffre, choix, texte, fait) puis réponds à ça, pas à côté.`,
     `- Première phrase = la réponse. Ensuite la preuve : nombre, unité, condition, ou la raison qui change le choix.`,
     `- Pas de ** gras, pas de titre #, pas de LaTeX. Texte brut.`,
-    `- Sûr vs supposé: un nom, un prix officiel, une loi ou une date absents du contexte ou des sources = « à vérifier ». Ne les invente pas.`,
+    `- Sûr vs supposé: si RESEARCH GROUNDING contient le fait, affirme-le sans « à vérifier ». Ce doute seulement pour un point absent des sources. Ne l’invente pas.`,
   ];
   if (follow) {
     lines.push(

@@ -21,7 +21,8 @@ export function middleware(request: NextRequest) {
       pathname.startsWith("/api/chat") ||
       pathname.startsWith("/api/generate") ||
       pathname.startsWith("/api/studio-edit") ||
-      pathname.startsWith("/api/studio-project");
+      pathname.startsWith("/api/studio-project") ||
+      pathname.startsWith("/api/speech");
     const isAuthHeavy =
       pathname.startsWith("/api/projects") ||
       pathname.startsWith("/api/billing") ||

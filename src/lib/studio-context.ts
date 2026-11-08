@@ -1,6 +1,10 @@
 /** Shared Studio AI context: workspace snapshots + chat history + project quality. */
 
 import {
+  htmlNeedsResponsiveFix,
+  wantsFrontendBrief,
+} from "@/lib/generate-quality";
+import {
   STUDIO_FILE_IDS,
   type StudioFileId,
 } from "@/lib/studio-files";
@@ -125,13 +129,17 @@ export function sanitizeStudioWorkspace(
 
 export function assessStudioProjectFiles(
   files: { fileId: StudioFileId; content: string }[],
-  opts?: { large?: boolean; website?: boolean },
+  opts?: { large?: boolean; website?: boolean; frontend?: boolean },
 ): StudioQualityIssue[] {
   const issues: StudioQualityIssue[] = [];
   const byId = new Map(files.map((f) => [f.fileId, f.content]));
   const large = Boolean(opts?.large);
+  const frontend = Boolean(opts?.frontend);
+  const required = frontend
+    ? (["app.html"] as StudioFileId[])
+    : MANDATORY;
 
-  for (const id of MANDATORY) {
+  for (const id of required) {
     const content = byId.get(id)?.trim() || "";
     if (!content) {
       issues.push({
@@ -156,11 +164,13 @@ export function assessStudioProjectFiles(
           detail: "app.html missing </html> (likely truncated).",
         });
       }
-      const minHtml = opts?.website ? 1600 : large ? 1800 : 1400;
+      const minHtml = frontend ? 900 : opts?.website ? 1600 : large ? 1800 : 1400;
       if (html.length < minHtml) {
         issues.push({
           code: "html_too_short",
-          detail: opts?.website
+          detail: frontend
+            ? "app.html is too short. Finish the page: Tailwind classes, a <style> block, and a <script> that reacts to a click."
+            : opts?.website
             ? "app.html is too short for a real website (hero, sections, contact)."
             : `app.html is too short for a robust ${large ? "large " : ""}Preview product.`,
         });
@@ -176,7 +186,7 @@ export function assessStudioProjectFiles(
       const usesOkapi =
         /window\.Okapi|Okapi\.(list|create|update|remove)\s*\(/i.test(html);
       const usesLocalStorage = /\blocalStorage\b/i.test(html);
-      if (usesLocalStorage && !usesOkapi) {
+      if (!frontend && usesLocalStorage && !usesOkapi) {
         issues.push({
           code: "localstorage_without_okapi",
           detail:
@@ -188,7 +198,7 @@ export function assessStudioProjectFiles(
         /<form\b/i.test(html) ||
         /Okapi\.(list|create)\s*\(/i.test(html) ||
         /\.addEventListener\s*\(\s*['"]submit['"]/i.test(html);
-      if (looksInteractive && !usesOkapi) {
+      if (!frontend && looksInteractive && !usesOkapi) {
         issues.push({
           code: "interactive_without_okapi",
           detail:
@@ -205,7 +215,40 @@ export function assessStudioProjectFiles(
           html,
         );
       const hasNav = /<nav\b/i.test(html);
-      if (!opts?.website && (!hasNav || !hasRouter || (large && screenHints < 2))) {
+      if (
+        frontend &&
+        !/cdn\.tailwindcss\.com/i.test(html)
+      ) {
+        issues.push({
+          code: "html_missing_tailwind",
+          detail:
+            "app.html must load Tailwind from https://cdn.tailwindcss.com and use its classes.",
+        });
+      }
+      if (frontend && !/<style\b/i.test(html)) {
+        issues.push({
+          code: "html_missing_css",
+          detail: "app.html needs a <style> block with custom CSS, plus Tailwind classes.",
+        });
+      }
+      if (
+        frontend &&
+        !/<script\b(?![^>]*\bsrc=)[^>]*>[\s\S]{40,}<\/script>/i.test(html)
+      ) {
+        issues.push({
+          code: "html_missing_js",
+          detail:
+            "app.html needs a real <script> (no src) with querySelector and addEventListener, closed with </script>.",
+        });
+      }
+      if (htmlNeedsResponsiveFix(html)) {
+        issues.push({
+          code: "html_not_responsive",
+          detail:
+            "app.html must work on a phone and on desktop: viewport width=device-width, plus Tailwind sm: and md:. Stack on 360px, columns from sm:. No fixed width over 360px.",
+        });
+      }
+      if (!frontend && !opts?.website && (!hasNav || !hasRouter || (large && screenHints < 2))) {
         issues.push({
           code: "html_weak_navigation",
           detail:
@@ -235,6 +278,7 @@ export function assessStudioProjectFiles(
         });
       }
       if (
+        !frontend &&
         looksInteractive &&
         !/\b(empty|vide|loading|chargement|erreur|error|toast|alert)\b/i.test(
           html,
@@ -347,6 +391,10 @@ export function shouldRepairStudioProject(issues: StudioQualityIssue[]) {
         "html_unclosed_script",
         "html_weak_navigation",
         "html_weak_website",
+        "html_missing_tailwind",
+        "html_missing_css",
+        "html_missing_js",
+        "html_not_responsive",
         "html_placeholder",
         "html_missing_states",
         "interactive_without_okapi",
@@ -385,6 +433,7 @@ export function buildStudioProjectRepairPrompt(opts: {
   titleHint?: string;
 }) {
   const list = opts.issues.map((i) => `- [${i.code}] ${i.detail}`).join("\n");
+  const frontend = wantsFrontendBrief(opts.instruction);
   return `REPAIR MODE — fix the previous Okapi Studio JSON project. Do not invent a different product.
 
 Original brief:
@@ -395,15 +444,15 @@ ${list}
 
 Rules:
 1. Return ONLY valid JSON with title, note, files (same schema as before).
-2. Include ALL mandatory files: app.html, App.tsx, app/page.tsx, package.json, schema.sql, api.ts, README.md.
+2. ${frontend ? "The only required file is app.html. Do not add React, SQL, or api.ts." : "Include ALL mandatory files: app.html, App.tsx, app/page.tsx, package.json, schema.sql, api.ts, README.md."}
 3. If main.dart exists, also include pubspec.yaml. If main.py exists, also include requirements.txt.
 4. Fix truncation / missing sections. Prefer completing previous content over rewriting from scratch.
-5. app.html must be a full document ending with </html>. Keep the product from the original brief. Do not rename screens into a generic home/list/form app.
-   - Website brief: hero + h1 + at least 2 sections + image + CTA. Keep other files short. Do not turn it into a dashboard.
-   - App brief: working navigation for the screens the brief asked for, sample rows visible, empty/loading/error states, window.Okapi for data.
-6. package.json must be valid JSON with scripts.
-7. Prefer window.Okapi.list/create over localStorage for interactive lists/forms.
-8. schema.sql needs real CREATE TABLE(s). api.ts and App.tsx must be substantial, not stubs.
+5. app.html must be a full document ending with </html>. Keep the product from the original brief. Do not rename screens into a generic home/list/form app. It must be responsive: viewport meta, sm: and md: breakpoints, one column on a phone.
+   - ${frontend ? "HTML/CSS/Tailwind/JS brief: Tailwind CDN, a <style> block, and one closed <script> with querySelector and addEventListener. Do not add window.Okapi." : "Website brief: hero + h1 + at least 2 sections + image + CTA. Keep other files short. Do not turn it into a dashboard."}
+   - ${frontend ? "Finish </html>. A working button matters more than extra files." : "App brief: working navigation for the screens the brief asked for, sample rows visible, empty/loading/error states, window.Okapi for data."}
+6. ${frontend ? "Do not invent package.json, schema.sql, or App.tsx." : "package.json must be valid JSON with scripts."}
+7. ${frontend ? "JavaScript stays in the page. No localStorage unless the brief asks to save data." : "Prefer window.Okapi.list/create over localStorage for interactive lists/forms."}
+8. ${frontend ? "Do not add SQL." : "schema.sql needs real CREATE TABLE(s). api.ts and App.tsx must be substantial, not stubs."}
 ${opts.titleHint ? `Suggested title: ${opts.titleHint}` : ""}
 
 Previous incomplete JSON / output:

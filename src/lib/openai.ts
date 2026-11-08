@@ -141,3 +141,18 @@ export async function streamOpenAiChat(opts: {
     },
   });
 }
+
+/** Voix française naturelle. Le téléphone n’a souvent qu’une voix anglaise robotique. */
+export async function openAiSpeech(text: string) {
+  const openai = client();
+  const model = process.env.OPENAI_TTS_MODEL?.trim() || "tts-1-hd";
+  const voice = process.env.OPENAI_TTS_VOICE?.trim() || "nova";
+  const speech = await openai.audio.speech.create({
+    model,
+    voice: voice as "nova",
+    input: text,
+    response_format: "mp3",
+    speed: 0.96,
+  });
+  return Buffer.from(await speech.arrayBuffer());
+}

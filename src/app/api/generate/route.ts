@@ -21,7 +21,9 @@ import { openAiComplete, openAiConfigured } from "@/lib/openai";
 import { openRouterComplete, openRouterConfigured } from "@/lib/openrouter";
 import {
   ensureHtmlDocument,
+  htmlHasToolLeak,
   parseOkapiArtifacts,
+  readableLeakText,
   resolveGenerateMode,
   titleFromHtml,
   wantsLargeProject,
@@ -35,7 +37,9 @@ import {
   OKAPI_PRODUCT_DESIGN,
   OKAPI_VITRINE_DESIGN,
   shouldRepairGenerate,
+  wantsFrontendBrief,
   wantsVitrineBrief,
+  OKAPI_FRONTEND_CONTRACT,
 } from "@/lib/generate-quality";
 import { ensureReadmeArtifact } from "@/lib/project-artifacts";
 import {
@@ -79,8 +83,8 @@ ${agentBlock}
 Rules:
 1. ONLY the HTML document (start with <!DOCTYPE html> and ALWAYS end with </html>). No markdown.
 2. Do only what was requested — no useless bonus sections. Prefer a complete short page over a truncated long one. Never stop mid-tag or mid-script — close </script></body></html>.
-3. Mobile-first. RDC context (WhatsApp / Mobile Money) when asked or clearly useful.
-4. Tailwind CDN: https://cdn.tailwindcss.com + inline JS if needed.
+3. Responsive, phone and desktop. Viewport meta width=device-width. Base layout for 360px, then sm: and md:. RDC context (WhatsApp / Mobile Money) when asked or clearly useful.
+4. Tailwind CDN: https://cdn.tailwindcss.com, plus a <style> block for custom CSS, plus one <script> (no src) with querySelector and addEventListener. Close </style> and </script>.
 5. Header with project name. Clean design, not generic purple.
 6. ${OKAPI_PRODUCT_DESIGN}
 6b. Vitrine / landing briefs: ${OKAPI_VITRINE_DESIGN}
@@ -185,10 +189,13 @@ Your job: find and FIX bugs in the user's project artifacts.
 Rules:
 1. Read the error / bug description carefully.
 2. Fix the root cause — do not rewrite unrelated features.
-3. Return complete updated files (not a diff).
+3. Return complete updated files (not a diff, not a tool call, not old_string/new_string).
 4. Prefer minimal safe fixes.
 5. Never mention third-party AI or database vendor brand names.
 6. If the bug is unclear, still apply the most likely safe fix based on the code + message.
+7. HTML must be one full document: <!DOCTYPE html> … </html>. Viewport width=device-width. Tailwind CDN, a <style> block, and one closed <script>. Phone layout first, then sm: and md:.
+8. If the current HTML contains tool_call, file_path, old_string, or visible \\n escapes, it is corrupted. Rebuild the page from the readable copy. Do not keep that syntax.
+9. Do not add React, SQL, or window.Okapi unless those files already exist.
 
 ${format}
 
@@ -229,14 +236,17 @@ function buildPrompt(
     : `projet standard · engine=${engine}`;
 
   if (debug) {
+    const leaked = htmlHasToolLeak(currentHtml || "");
+    const htmlBlock = leaked
+      ? `Current HTML is CORRUPTED (a tool call or old_string leaked into the file, with literal \\\\n). Rebuild one complete responsive page from this readable copy. Do not keep the leak.\n${readableLeakText(currentHtml || "") || "(no readable copy)"}`
+      : `Current HTML:\n${(currentHtml || "").slice(0, 22000) || "(empty)"}`;
     return `Sector: ${sector}
 Mode: DEBUG — fix the bug, return full corrected artifacts (${mode}).
 
 Bug / error report from user:
 ${message}
 
-Current HTML:
-${(currentHtml || "").slice(0, 22000) || "(empty)"}
+${htmlBlock}
 
 ${currentSql ? `Current SQL:\n${currentSql.slice(0, 8000)}\n` : ""}
 ${currentApi ? `Current API:\n${currentApi.slice(0, 8000)}\n` : ""}`;
@@ -272,6 +282,13 @@ ${message}
 
 Current HTML:
 ${currentHtml.slice(0, 28000)}`;
+  }
+  if (wantsFrontendBrief(message)) {
+    return `Sector: ${sector}
+Generate ONE page: HTML + CSS + Tailwind + JavaScript (${scaleLabel}).
+${OKAPI_FRONTEND_CONTRACT}
+Brief:
+${message}`;
   }
   return `Sector: ${sector}
 Generate a ${large ? "substantial multi-view" : "compact"} app (${scaleLabel}):
@@ -597,7 +614,12 @@ export async function POST(request: Request) {
     for (let attempt = 0; attempt < maxGenerateRepairAttempts(); attempt++) {
       const artifacts = parseOkapiArtifacts(raw);
       artifacts.html = ensureHtmlDocument(artifacts.html);
-      const issues = assessGenerateQuality(artifacts, { mode, raw });
+      const issues = assessGenerateQuality(artifacts, {
+        mode,
+        raw,
+        brief: debug ? "" : message,
+        debug,
+      });
       if (!shouldRepairGenerate(issues)) break;
       if (attempt >= maxRepairAttemptsForIssues(issues)) break;
 

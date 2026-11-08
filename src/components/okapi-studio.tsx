@@ -322,6 +322,7 @@ export function OkapiStudio({
   const [termHeight, setTermHeight] = useState(140);
   const termInputRef = useRef<HTMLInputElement>(null);
   const [previewKey, setPreviewKey] = useState(0);
+  const [previewFrame, setPreviewFrame] = useState<"phone" | "wide">("wide");
   const [termTab, setTermTab] = useState<TermTab>("terminal");
   const [serverRunning, setServerRunning] = useState(false);
   const [termLines, setTermLines] = useState<TermLine[]>([
@@ -868,9 +869,9 @@ export function OkapiStudio({
       },
       {
         id: "dev-server",
-        label: "Run — lancer Preview HTML",
+        label: "Debug build — Preview + problèmes",
         hint: "F5",
-        run: () => bootOkapiDevServer({ force: true }),
+        run: () => debugBuild(),
       },
       {
         id: "preview",
@@ -1105,6 +1106,36 @@ export function OkapiStudio({
     scheduleTerm(650, "✓ Ready · Preview ouverte", "ok");
   }
 
+  /** Preview + diagnostic : ce qui empêche la page de tenir sur téléphone ou de s’afficher. */
+  function debugBuild() {
+    bootOkapiDevServer({ force: Boolean(htmlRef.current?.trim()) });
+    const problems = analyzeStudioProblems({
+      html: htmlRef.current,
+      react,
+      nextjs,
+      sql,
+      api,
+    });
+    const errors = problems.filter((p) => p.severity === "error");
+    scheduleTerm(
+      760,
+      `debug build · ${problems.length} signalement(s)`,
+      errors.length ? "err" : "ok",
+    );
+    if (problems.length === 0) {
+      scheduleTerm(880, "✓ Rien à signaler sur les fichiers ouverts.", "ok");
+    } else {
+      problems.slice(0, 8).forEach((p, i) => {
+        scheduleTerm(
+          880 + i * 70,
+          `${p.severity === "error" ? "error" : "warn"} · ${p.fileId} · ${p.message}`,
+          p.severity === "error" ? "err" : "info",
+        );
+      });
+    }
+    openTerminal(errors.length ? "problems" : "terminal");
+  }
+
   function stopOkapiDevServer() {
     clearServerTimers();
     setServerRunning(false);
@@ -1130,7 +1161,7 @@ export function OkapiStudio({
     // Console Okapi (simulation)
     if (c0 === "help" || c0 === "?" || lower === "get-help") {
       logTerm(
-        "Console Okapi (simulation) : npm run dev · preview · stop · agent · open <fichier> · dir · clear · accept · reject",
+        "Console Okapi (simulation) : npm run dev · debug · preview · stop · agent · open <fichier> · dir · clear · accept · reject",
         "info",
       );
       return;
@@ -1173,6 +1204,16 @@ export function OkapiStudio({
     if (c0 === "powershell" || c0 === "pwsh" || c0 === "cmd") {
       logTerm("Ceci n’est pas un terminal Windows — Console Okapi (simulation).", "ok");
       logTerm("Lance la Preview : npm run dev", "info");
+      return;
+    }
+
+    if (
+      lower === "debug" ||
+      lower === "debug build" ||
+      lower === "npm run build" ||
+      (c0 === "npm" && c1 === "run" && c2 === "build")
+    ) {
+      debugBuild();
       return;
     }
 
@@ -2060,10 +2101,10 @@ export function OkapiStudio({
         toggleStudioPanel("explorer");
         return;
       }
-      // F5 — Run Preview (équivalent Run and Debug Okapi)
+      // F5 — Debug build (Preview + problèmes)
       if (e.key === "F5" && !typing) {
         e.preventDefault();
-        bootOkapiDevServer({ force: Boolean(html?.trim()) });
+        debugBuild();
         return;
       }
       // Ctrl+Shift+/ ou Ctrl+/ — raccourcis
@@ -2200,10 +2241,10 @@ export function OkapiStudio({
             type="button"
             title={
               html?.trim()
-                ? "Run — lancer la Preview HTML (F5)"
-                : "Run — génère d’abord app.html avec l’Agent"
+                ? "Debug build — ouvre la Preview et liste les problèmes (F5)"
+                : "Debug build — génère d’abord app.html avec l’Agent"
             }
-            onClick={() => bootOkapiDevServer({ force: Boolean(html?.trim()) })}
+            onClick={() => debugBuild()}
             className={`okapi-studio-activity-btn flex h-8 w-8 items-center justify-center rounded ${
               serverRunning && previewOpen
                 ? "okapi-studio-activity-btn--on text-[#9fd4b5]"
@@ -2371,11 +2412,9 @@ export function OkapiStudio({
             {/* Editor — se réduit quand le Preview est ouvert */}
             <div
               className={`flex min-h-0 min-w-0 flex-col ${
-                previewOpen && studioMode === "simple"
-                  ? "hidden"
-                  : previewOpen
-                    ? "h-[min(18vh,140px)] shrink-0 lg:h-auto lg:w-[min(28%,300px)] lg:max-w-[300px] lg:flex-none"
-                    : "flex-1"
+                previewOpen
+                  ? "hidden lg:flex lg:h-full lg:w-[min(28%,300px)] lg:max-w-[300px] lg:flex-none"
+                  : "flex-1"
               }`}
             >
               {/* Tabs bar — multi-fichiers Okapi */}
@@ -2626,7 +2665,7 @@ export function OkapiStudio({
 
             {/* Preview — dans la colonne éditeur (Agent reste à droite) */}
             {previewOpen ? (
-              <div className="okapi-studio-panel flex min-h-[240px] w-full min-w-0 flex-1 flex-col border-t border-white/10 lg:h-full lg:min-h-0 lg:w-auto lg:border-l lg:border-t-0">
+              <div className="okapi-studio-panel flex min-h-0 w-full min-w-0 flex-1 basis-0 flex-col border-t border-white/10 lg:h-full lg:w-auto lg:border-l lg:border-t-0">
                 <div className="okapi-studio-chrome flex h-8 shrink-0 items-center gap-1.5 border-b px-2">
                   <span className="shrink-0 text-[9px] font-bold uppercase tracking-[0.14em] text-[#7d9588]">
                     Preview
@@ -2637,6 +2676,32 @@ export function OkapiStudio({
                   >
                     HTML
                   </span>
+                  <div className="flex shrink-0 rounded border border-white/10 p-0.5">
+                    <button
+                      type="button"
+                      title="Voir la page comme sur un téléphone"
+                      onClick={() => setPreviewFrame("phone")}
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
+                        previewFrame === "phone"
+                          ? "bg-[#e8892a] text-[#1a1208]"
+                          : "text-[#9bb0a4] hover:bg-white/5"
+                      }`}
+                    >
+                      Tél
+                    </button>
+                    <button
+                      type="button"
+                      title="Voir la page en grand écran"
+                      onClick={() => setPreviewFrame("wide")}
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${
+                        previewFrame === "wide"
+                          ? "bg-[#e8892a] text-[#1a1208]"
+                          : "text-[#9bb0a4] hover:bg-white/5"
+                      }`}
+                    >
+                      Écran
+                    </button>
+                  </div>
                   <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded border border-[#e8892a]/15 bg-[#06100c]/60 px-2 py-0.5">
                     <span
                       className={`shrink-0 text-[9px] ${
@@ -2679,9 +2744,15 @@ export function OkapiStudio({
                   </button>
                 </div>
 
-                <div className="relative min-h-0 flex-1 bg-[#06110c] p-2.5 sm:p-3.5">
+                <div className="relative min-h-0 flex-1 bg-[#06110c]">
                   {html?.trim() ? (
-                    <div className="relative h-full overflow-hidden rounded-xl bg-white shadow-[0_16px_50px_rgba(0,0,0,0.35)] ring-1 ring-white/10">
+                    <div
+                      className={`absolute overflow-hidden bg-white shadow-[0_16px_50px_rgba(0,0,0,0.35)] ring-1 ring-white/10 ${
+                        previewFrame === "phone"
+                          ? "inset-y-0 left-1/2 w-full max-w-[390px] -translate-x-1/2"
+                          : "inset-0"
+                      }`}
+                    >
                     <iframe
                       ref={previewIframeRef}
                       key={previewKey}

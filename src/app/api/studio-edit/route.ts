@@ -14,6 +14,7 @@ import type { OkapiEngine } from "@/lib/okapi-engine";
 import { openAiComplete } from "@/lib/openai";
 import { openRouterComplete } from "@/lib/openrouter";
 import { assertBodySize } from "@/lib/security";
+import { extractHtmlDocument, htmlHasToolLeak } from "@/lib/fullstack";
 import {
   formatStudioHistory,
   formatStudioWorkspaceContext,
@@ -43,7 +44,8 @@ export const runtime = "nodejs";
 export const maxDuration = 90;
 
 const FILE_HINTS: Record<string, string> = {
-  "app.html": "Complete single-file HTML document (start with <!DOCTYPE html>).",
+  "app.html":
+    "Complete single-file HTML (start with <!DOCTYPE html>, end with </html>). Include Tailwind CDN (https://cdn.tailwindcss.com), a <style> block for custom CSS, and one <script> without src that uses querySelector and addEventListener. Close every tag.",
   "App.tsx": "React + TypeScript component file (functional components, modern React).",
   "App.native.tsx":
     "React Native screen/component (TypeScript). Use react-native primitives (View, Text, Pressable, StyleSheet). No DOM/HTML. No markdown fences.",
@@ -153,8 +155,10 @@ ${multiBias ? "- This request likely needs MULTI FILE (format B)." : ""}
 - Active file default target: ${fileId} (${hint})
 - Prefer French for UI strings / README when the user writes in French.
 - If the active file is app.html, the result must look finished in Preview:
+  - HTML / CSS / Tailwind / JS: keep Tailwind CDN, a <style> block, and one <script> (no src) with querySelector and addEventListener. Close </html>. Do not add React, SQL, or window.Okapi unless the user asked to save data.
   - Website: keep or build a scrolling page with header, h1, at least 2 sections, a picsum.photos image, and a wa.me or tel: CTA. Do not turn it into a dashboard.
   - App: keep a working screen switch (data-go + data-screen, or hash). Sample rows stay visible. Do not collapse the product into one centered card.
+  - Responsive: viewport width=device-width, sm: and md: breakpoints, stacked on a phone, columns on a larger screen. No fixed width over 360px.
   - Never leave lorem ipsum, « Votre titre », or a purple gradient as the whole page.`;
 }
 
@@ -224,6 +228,17 @@ function makeDeltaBatcher(onDelta: (text: string) => void) {
   };
 }
 
+function guardAppHtml(fileId: string, content: string) {
+  if (fileId !== "app.html") return content;
+  const clean = extractHtmlDocument(content);
+  if (htmlHasToolLeak(clean) || !/<html[\s>]/i.test(clean)) {
+    throw new Error(
+      "La correction n’a pas renvoyé une page HTML complète. Réessaie.",
+    );
+  }
+  return clean;
+}
+
 function parseMultiFiles(
   parsed: Record<string, unknown>,
 ): { fileId: StudioFileId; content: string }[] {
@@ -233,7 +248,7 @@ function parseMultiFiles(
   for (const id of STUDIO_FILE_IDS) {
     const value = (filesRaw as Record<string, unknown>)[id];
     if (typeof value === "string" && value.trim()) {
-      out.push({ fileId: id, content: value.trim() });
+      out.push({ fileId: id, content: guardAppHtml(id, value.trim()) });
     }
   }
   return out;
@@ -394,7 +409,7 @@ Return format A (single file body) OR format B (JSON multi-file).`;
       };
     }
 
-    const next = stripFences(raw);
+    const next = guardAppHtml(fileId, stripFences(raw));
     if (!next || next.startsWith("{")) {
       throw new Error("L’IA n’a renvoyé aucun code exploitable. Réessaie.");
     }

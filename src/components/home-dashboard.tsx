@@ -4,7 +4,9 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
 import {
+  assistantDisplayText,
   dedupeRepeatedAssistantText,
+  dropUnclosedChatMarkers,
   polishAssistantProse,
   stripChatMarkdown,
   stripModelSafetyFooter,
@@ -124,6 +126,21 @@ function greetingFromHour(hour: number, lang: OkapiLangCode = "fr") {
   if (hour < 12) return "Bonjour";
   if (hour < 18) return "Bon après-midi";
   return "Bonsoir";
+}
+
+function composerFollowUp(status: string): "retry" | "quota" | null {
+  if (/limite gratuite du jour|limite du jour|okapi_quota/i.test(status)) {
+    return "quota";
+  }
+  if (/^en pause/i.test(status)) return null;
+  if (
+    /réessaie|indisponible|n[’']a pas pu|sollicité|crédit ia|trop de requ/i.test(
+      status,
+    )
+  ) {
+    return "retry";
+  }
+  return null;
 }
 
 export function HomeDashboard({
@@ -268,6 +285,8 @@ export function HomeDashboard({
   const promptRef = useRef("");
   const dictateBaseRef = useRef<string | null>(null);
   const pendingDictationSend = useRef(false);
+  /** Cette réponse doit être dite : micro, ou bouton Voix. */
+  const replyAloudRef = useRef(false);
   const sendingLock = useRef(false);
   const chatAbortRef = useRef<AbortController | null>(null);
   const stopKindRef = useRef<"pause" | "edit" | null>(null);
@@ -311,6 +330,7 @@ export function HomeDashboard({
     if (isFinal && !sendingLock.current) {
       dictateBaseRef.current = null;
       pendingDictationSend.current = true;
+      replyAloudRef.current = true;
       queueMicrotask(() => {
         if (!pendingDictationSend.current || sendingLock.current) return;
         if (!promptRef.current.trim()) return;
@@ -337,6 +357,7 @@ export function HomeDashboard({
     stopSpeak,
     toggleSpeak,
     speak,
+    primeVoice,
   } = audio;
   useEffect(() => {
     promptRef.current = prompt;
@@ -582,7 +603,11 @@ export function HomeDashboard({
       setDebugArmed(false);
       const prior = (remembered?.events ?? [])
         .filter((event) => event.text.trim())
-        .map((event) => ({ role: event.role, content: event.text }));
+        .map((event) => ({
+          role: event.role,
+          content: event.text,
+          ...(event.calendar ? { calendar: event.calendar } : {}),
+        }));
       if (goStudio) {
         setStudioFocusKey((k) => k + 1);
         setMessages(
@@ -635,7 +660,11 @@ export function HomeDashboard({
     const events = messages
       .filter((message) => message.content?.trim())
       .slice(-16)
-      .map((message) => ({ role: message.role, text: message.content }));
+      .map((message) => ({
+        role: message.role,
+        text: message.content,
+        ...(message.calendar ? { calendar: message.calendar } : {}),
+      }));
     if (!events.length && !artifact) return;
     writeSessionMemory({ events, artifact });
   }, [
@@ -1207,6 +1236,7 @@ export function HomeDashboard({
     }
     sendingLock.current = true;
     stickToBottomRef.current = true;
+    replyAloudRef.current = voiceOutRef.current || replyAloudRef.current;
 
     const imagePayload = attachedImage;
     const docPayload = attachedDoc;
@@ -1333,7 +1363,25 @@ export function HomeDashboard({
       content: string,
       imageUrl?: string,
       imageFallbacks?: string[],
+      opts?: { live?: boolean },
     ) => {
+      if (opts?.live) {
+        setMessages((prev) => {
+          const next = [...prev];
+          const last = next[next.length - 1];
+          next[next.length - 1] = {
+            role: "assistant",
+            content,
+            ...(last?.imageUrl ? { imageUrl: last.imageUrl } : {}),
+            ...(last?.imageFallbacks?.length
+              ? { imageFallbacks: last.imageFallbacks }
+              : {}),
+            ...(last?.calendar ? { calendar: last.calendar } : {}),
+          };
+          return next;
+        });
+        return;
+      }
       const { calendar, textWithoutCalendar } =
         extractCalendarFromAssistant(content);
       const forSvg = calendar ? textWithoutCalendar : content;
@@ -1596,11 +1644,13 @@ export function HomeDashboard({
             pendingAnswer = stripModelSafetyFooter(answer) || "…";
             if (!painted) {
               painted = true;
-              setAssistant(pendingAnswer);
+              setAssistant(pendingAnswer, undefined, undefined, { live: true });
             } else if (!paintTimer) {
               paintTimer = window.setTimeout(() => {
                 paintTimer = 0;
-                setAssistant(pendingAnswer);
+                setAssistant(pendingAnswer, undefined, undefined, {
+                  live: true,
+                });
               }, 40);
             }
           }
@@ -1789,7 +1839,7 @@ export function HomeDashboard({
                     .join(" "),
                 );
                 setStatus("Preview prête");
-                if (voiceOutRef.current) {
+                if (replyAloudRef.current) {
                   speak(event.summary ?? "Preview prête.");
                 }
               } else if (event.type === "error") {
@@ -1827,7 +1877,7 @@ export function HomeDashboard({
             ? "Réessaie dans un instant."
             : null,
         );
-        if (voiceOutRef.current) speak(finalAnswer);
+        if (replyAloudRef.current) speak(finalAnswer);
         return;
       }
 
@@ -1973,7 +2023,7 @@ export function HomeDashboard({
               .filter(Boolean)
               .join(" "),
           );
-          if (voiceOutRef.current) {
+          if (replyAloudRef.current) {
             speak(event.summary ?? "Preview prête.");
           }
         } else if (event.type === "error") {
@@ -2010,17 +2060,20 @@ export function HomeDashboard({
           setMessages((prev) => {
             const next = [...prev];
             const last = next[next.length - 1];
-            if (
-              last?.role === "assistant" &&
-              /réfléchit|analyse|debug|génère|Génération|Mise à jour|prépare|lance le constructeur|écriture/i.test(
-                last.content,
-              )
-            ) {
-              next[next.length - 1] = {
-                ...last,
-                content: "En pause. Tu peux modifier la demande et renvoyer.",
-              };
-            }
+            if (last?.role !== "assistant") return next;
+            const kept = dropUnclosedChatMarkers(last.content).trim();
+            const stillWaiting =
+              !kept ||
+              kept === "…" ||
+              /réfléchit|analyse|debug|génère|Génération|Mise à jour|prépare|lance le constructeur|écriture|Okapi travaille/i.test(
+                kept,
+              );
+            next[next.length - 1] = {
+              ...last,
+              content: stillWaiting
+                ? "En pause. Tu peux modifier la demande et renvoyer."
+                : kept,
+            };
             return next;
           });
         }
@@ -2057,6 +2110,25 @@ export function HomeDashboard({
     if (!sendingLock.current) return;
     stopKindRef.current = "pause";
     chatAbortRef.current?.abort();
+  }
+
+  function retryLast() {
+    if (sendingLock.current) return;
+    const last = messages[messages.length - 1];
+    const user =
+      last?.role === "assistant" ? messages[messages.length - 2] : last;
+    const text = user?.role === "user" ? user.content.trim() : "";
+    if (!text) return;
+    setMessages((prev) => {
+      const next = [...prev];
+      if (next[next.length - 1]?.role === "assistant") next.pop();
+      if (next[next.length - 1]?.role === "user") next.pop();
+      return next;
+    });
+    promptRef.current = text;
+    setPrompt(text);
+    setStatus(null);
+    queueMicrotask(() => composerFormRef.current?.requestSubmit());
   }
 
   function editUserMessage(index: number) {
@@ -2305,25 +2377,10 @@ export function HomeDashboard({
                   <span />
                   <span />
                 </span>
+              ) : msg.role === "assistant" ? (
+                assistantDisplayText(msg.content, isStreamingAssistant)
               ) : (
-                msg.role === "assistant"
-                  ? stripChatMarkdown(
-                      isStreamingAssistant &&
-                      (msg.content.includes("<<<CALENDAR") ||
-                        (msg.content.includes("<<<SVG") &&
-                          !msg.content.includes("SVG>>>")))
-                        ? `${(
-                            msg.content.split("<<<CALENDAR")[0] ||
-                            msg.content.split("<<<SVG")[0] ||
-                            ""
-                          ).trim()}\n\n${
-                            /calendrier/i.test(msg.content)
-                              ? "Calendrier en cours…"
-                              : "Schéma en cours…"
-                          }`
-                        : msg.content,
-                    )
-                  : msg.content
+                msg.content
               )}
               {isStreamingAssistant &&
               msg.content.trim() &&
@@ -2342,7 +2399,7 @@ export function HomeDashboard({
                       onClick={() =>
                         copyMessage(
                           msg.role === "assistant"
-                            ? stripChatMarkdown(msg.content)
+                            ? assistantDisplayText(msg.content)
                             : msg.content,
                           msgKey,
                         )
@@ -2365,7 +2422,7 @@ export function HomeDashboard({
                     <button
                       type="button"
                       onClick={() =>
-                        toggleSpeak(stripChatMarkdown(msg.content))
+                        toggleSpeak(assistantDisplayText(msg.content))
                       }
                     >
                       {speaking ? "Stop audio" : "Écouter"}
@@ -2792,7 +2849,27 @@ export function HomeDashboard({
       {audioError ? (
         <p className="mt-1.5 text-xs text-okapi-amber-deep">{audioError}</p>
       ) : status ? (
-        <p className="mt-1.5 text-xs text-okapi-amber-deep">{status}</p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="text-xs text-okapi-amber-deep">{status}</p>
+          {composerFollowUp(status) === "retry" && !sending ? (
+            <button
+              type="button"
+              onClick={retryLast}
+              className="text-xs font-semibold text-okapi-forest underline-offset-2 hover:underline"
+            >
+              Réessayer
+            </button>
+          ) : null}
+          {composerFollowUp(status) === "quota" ? (
+            <button
+              type="button"
+              onClick={() => onNavigate?.("billing")}
+              className="text-xs font-semibold text-okapi-forest underline-offset-2 hover:underline"
+            >
+              Voir Entreprise Plus
+            </button>
+          ) : null}
+        </div>
       ) : messages.length === 0 && !formSplit ? null : (
         <p className="mt-1.5 text-[10px] leading-snug text-okapi-ink/35">
           Okapi peut se tromper — vérifie les infos importantes.
@@ -2865,11 +2942,13 @@ export function HomeDashboard({
                 <button
                   type="button"
                   onClick={() => {
-                    setVoiceOut((v) => {
-                      const next = !v;
-                      if (!next) stopSpeak();
-                      return next;
-                    });
+                    if (voiceOut) {
+                      stopSpeak();
+                      setVoiceOut(false);
+                      return;
+                    }
+                    primeVoice();
+                    setVoiceOut(true);
                   }}
                   className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                     voiceOut
@@ -2998,7 +3077,7 @@ export function HomeDashboard({
             className={`mx-auto w-full shrink-0 ${
               split
                 ? "max-w-xl border-t border-[var(--okapi-stroke)] bg-[rgba(248,250,248,0.96)] px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-2"
-                : "max-w-2xl px-4 pb-4 lg:px-8"
+                : "max-w-2xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8"
             }`}
           >
             {renderPromptForm(split)}

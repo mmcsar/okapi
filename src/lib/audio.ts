@@ -40,43 +40,295 @@ export function isSpeechSynthesisSupported() {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
+const NATURAL_VOICE =
+  /google|natural|neural|online|premium|enhanced|denise|henri|thomas|audrey|am[eé]lie|julie|charline|sylvie|virginie/i;
+const ROBOTIC_VOICE = /espeak|compact|hortense|zira|david|mark/i;
+
+/** Voix française la plus naturelle disponible (Google, neurale, améliorée). */
 export function pickVoiceForLang(lang: string): SpeechSynthesisVoice | null {
   if (!isSpeechSynthesisSupported()) return null;
   const voices = window.speechSynthesis.getVoices();
-  const prefix = lang.slice(0, 2).toLowerCase();
-  return (
-    voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith(`${prefix}-`)) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) ||
-    null
+  const want = (lang || "fr-FR").toLowerCase();
+  const prefix = want.slice(0, 2);
+  let best: SpeechSynthesisVoice | null = null;
+  let bestScore = 0;
+  for (const voice of voices) {
+    const voiceLang = voice.lang.toLowerCase();
+    let score = 0;
+    if (voiceLang === want) score += 40;
+    else if (voiceLang.startsWith(`${prefix}-`)) score += 22;
+    else if (voiceLang.startsWith(prefix)) score += 10;
+    else continue;
+    const name = voice.name.toLowerCase();
+    if (NATURAL_VOICE.test(name)) score += 36;
+    if (ROBOTIC_VOICE.test(name)) score -= 28;
+    if (prefix === "fr" && voiceLang === "fr-fr") score += 8;
+    if (score > bestScore) {
+      bestScore = score;
+      best = voice;
+    }
+  }
+  return best;
+}
+
+/** iPhone / Android : la synthèse se coupe si l’objet est libéré ou si cancel() précède speak(). */
+export function isMobileSpeechDevice() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua)) return true;
+  return window.matchMedia?.("(pointer: coarse)")?.matches ?? false;
+}
+
+let heldUtterances: SpeechSynthesisUtterance[] = [];
+let keepAliveId = 0;
+
+function releaseKeepAlive() {
+  if (!keepAliveId || typeof window === "undefined") return;
+  window.clearInterval(keepAliveId);
+  keepAliveId = 0;
+}
+
+function armKeepAlive() {
+  releaseKeepAlive();
+  const ios =
+    typeof navigator !== "undefined" &&
+    /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+  if (!ios || !isSpeechSynthesisSupported()) return;
+  keepAliveId = window.setInterval(() => {
+    const synth = window.speechSynthesis;
+    if (!synth.speaking && !synth.pending) {
+      releaseKeepAlive();
+      return;
+    }
+    if (synth.paused) synth.resume();
+    else {
+      synth.pause();
+      synth.resume();
+    }
+  }, 8000);
+}
+
+function speechChunks(text: string, size: number) {
+  if (text.length <= size) return [text];
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > size) {
+    let cut = rest.lastIndexOf(" ", size);
+    if (cut < 40) cut = size;
+    const piece = rest.slice(0, cut).trim();
+    if (piece) parts.push(piece);
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts.length ? parts : [text];
+}
+
+/** Découpe sur les phrases pour garder une intonation, pas un débit haché. */
+function speechPhrases(text: string, max: number) {
+  const sentences: string[] = [];
+  let current = "";
+  for (const ch of text) {
+    current += ch;
+    if (ch === "." || ch === "!" || ch === "?") {
+      const trimmed = current.trim();
+      if (trimmed) sentences.push(trimmed);
+      current = "";
+    }
+  }
+  const tail = current.trim();
+  if (tail) sentences.push(tail);
+  const source = sentences.length ? sentences : [text];
+  const groups: string[] = [];
+  let buf = "";
+  for (const sentence of source) {
+    const next = buf ? `${buf} ${sentence}` : sentence;
+    if (buf && next.length > max) {
+      groups.push(buf);
+      buf = sentence;
+    } else {
+      buf = next;
+    }
+  }
+  if (buf) groups.push(buf);
+  return groups.flatMap((part) =>
+    part.length > max ? speechChunks(part, max) : [part],
   );
+}
+
+function prepareSpokenText(text: string) {
+  return text
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/[#*_`>\\]+/g, " ")
+    .replace(/[•·]/g, ", ")
+    .replace(/\s+[-–—]\s+/g, ", ")
+    .replace(/\n+/g, ". ")
+    .replace(/…/g, ".")
+    .replace(/\s+/g, " ")
+    .replace(/\s+([,.;!?])/g, "$1")
+    .trim();
+}
+
+let audioCtx: AudioContext | null = null;
+let neuralSource: AudioBufferSourceNode | null = null;
+let speakGen = 0;
+
+function sharedAudioContext() {
+  if (typeof window === "undefined") return null;
+  const Ctx =
+    window.AudioContext ||
+    (window as Window & { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) audioCtx = new Ctx();
+  return audioCtx;
+}
+
+function stopNeural() {
+  const source = neuralSource;
+  neuralSource = null;
+  if (!source) return;
+  try {
+    source.onended = null;
+    source.stop();
+  } catch {
+    /* déjà arrêté */
+  }
+}
+
+/** À appeler dans le clic « Voix », sinon iOS refuse la lecture plus tard. */
+export function unlockSpeech() {
+  const ctx = sharedAudioContext();
+  if (ctx && ctx.state === "suspended") void ctx.resume();
+  if (!isSpeechSynthesisSupported()) return;
+  const synth = window.speechSynthesis;
+  if (synth.paused) synth.resume();
+  synth.getVoices();
+}
+
+function speakWithBrowser(
+  clean: string,
+  lang: string,
+  opts?: { rate?: number; onend?: () => void },
+) {
+  const voice = pickVoiceForLang(lang);
+  if (lang.toLowerCase().startsWith("fr") && !voice) {
+    opts?.onend?.();
+    return false;
+  }
+  if (!isSpeechSynthesisSupported()) {
+    opts?.onend?.();
+    return false;
+  }
+  const synth = window.speechSynthesis;
+  const mobile = isMobileSpeechDevice();
+  const pieces = speechPhrases(clean, mobile ? 240 : 520);
+  if (synth.paused) synth.resume();
+  synth.getVoices();
+
+  const queue = () => {
+    heldUtterances = [];
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      releaseKeepAlive();
+      opts?.onend?.();
+    };
+    pieces.forEach((piece, index) => {
+      const utter = new SpeechSynthesisUtterance(piece);
+      utter.lang = lang;
+      utter.rate = opts?.rate ?? (mobile ? 0.92 : 0.94);
+      utter.pitch = 1;
+      utter.volume = 1;
+      if (voice) utter.voice = voice;
+      const last = index === pieces.length - 1;
+      if (last) utter.onend = finish;
+      utter.onerror = (event) => {
+        const reason = (event as { error?: string }).error;
+        if (reason === "interrupted" || reason === "canceled") return;
+        finish();
+      };
+      heldUtterances.push(utter);
+      synth.speak(utter);
+    });
+    armKeepAlive();
+  };
+
+  if (synth.speaking || synth.pending) {
+    synth.cancel();
+    window.setTimeout(queue, 80);
+  } else {
+    queue();
+  }
+  return true;
+}
+
+async function speakWithNeural(
+  gen: number,
+  ctx: AudioContext,
+  clean: string,
+  opts?: { onend?: () => void },
+) {
+  const res = await fetch("/api/speech", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: clean }),
+  });
+  if (!res.ok) throw new Error("speech");
+  if (gen !== speakGen) return;
+  const bytes = await res.arrayBuffer();
+  if (gen !== speakGen) return;
+  const decoded = await ctx.decodeAudioData(bytes.slice(0));
+  if (gen !== speakGen) return;
+  const source = ctx.createBufferSource();
+  source.buffer = decoded;
+  source.connect(ctx.destination);
+  source.onended = () => {
+    if (neuralSource === source) neuralSource = null;
+    if (gen !== speakGen) return;
+    opts?.onend?.();
+  };
+  neuralSource = source;
+  source.start();
 }
 
 export function speakText(
   text: string,
-  opts?: { rate?: number; lang?: string; onend?: () => void },
+  opts?: { rate?: number; lang?: string; onend?: () => void; onfail?: () => void },
 ) {
-  if (!isSpeechSynthesisSupported()) return false;
-  const clean = text
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/[#*_`>/\\-]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 1200);
+  const clean = prepareSpokenText(text).slice(0, 1400);
   if (!clean) return false;
 
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.getVoices();
-  const utter = new SpeechSynthesisUtterance(clean);
-  utter.lang = opts?.lang || "fr-FR";
-  utter.rate = opts?.rate ?? 1.02;
-  const voice = pickVoiceForLang(utter.lang);
-  if (voice) utter.voice = voice;
-  if (opts?.onend) utter.onend = opts.onend;
-  window.speechSynthesis.speak(utter);
-  return true;
+  stopNeural();
+  if (isSpeechSynthesisSupported()) {
+    const synth = window.speechSynthesis;
+    if (synth.speaking || synth.pending) synth.cancel();
+  }
+  const gen = ++speakGen;
+  const requested = opts?.lang || "fr-FR";
+  const french =
+    requested.toLowerCase().startsWith("fr") ||
+    requested.toLowerCase().startsWith("ln");
+  const lang = french ? "fr-FR" : requested;
+  const ctx = sharedAudioContext();
+  if (ctx && ctx.state === "suspended") void ctx.resume();
+
+  if (french && ctx) {
+    void speakWithNeural(gen, ctx, clean, opts).catch(() => {
+      if (gen !== speakGen) return;
+      const ok = speakWithBrowser(clean, lang, opts);
+      if (!ok) opts?.onfail?.();
+    });
+    return true;
+  }
+  return speakWithBrowser(clean, lang, opts);
 }
 
 export function stopSpeaking() {
+  speakGen += 1;
+  stopNeural();
+  releaseKeepAlive();
+  heldUtterances = [];
   if (isSpeechSynthesisSupported()) window.speechSynthesis.cancel();
 }

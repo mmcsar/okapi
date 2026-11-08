@@ -52,6 +52,39 @@ export function stripChatMarkdown(text: string) {
     .replace(/`([^`\n]+)`/g, "$1");
 }
 
+const UNCLOSED_MARKERS: [open: string, close: string][] = [
+  ["<<<SVG", "SVG>>>"],
+  ["<<<CALENDAR", "CALENDAR>>>"],
+];
+
+/** Coupe un schéma ou un calendrier encore ouvert, sans toucher au texte déjà écrit. */
+export function dropUnclosedChatMarkers(text: string) {
+  let t = text;
+  for (const [open, close] of UNCLOSED_MARKERS) {
+    const start = t.lastIndexOf(open);
+    if (start >= 0 && !t.slice(start).includes(close)) {
+      t = t.slice(0, start).trimEnd();
+    }
+  }
+  return t;
+}
+
+/**
+ * Texte affiché dans la bulle. Pendant le stream, le contenu stocké n’est pas
+ * réécrit : on masque seulement un marqueur pas encore fermé.
+ */
+export function assistantDisplayText(text: string, streaming = false) {
+  const openCal =
+    text.includes("<<<CALENDAR") && !text.includes("CALENDAR>>>");
+  const openSvg = text.includes("<<<SVG") && !text.includes("SVG>>>");
+  const body = stripChatMarkdown(dropUnclosedChatMarkers(text)).trim();
+  if (streaming && (openCal || openSvg)) {
+    const hint = openCal ? "Calendrier en cours…" : "Schéma en cours…";
+    return body ? `${body}\n\n${hint}` : hint;
+  }
+  return body;
+}
+
 /**
  * Coupe les ouvertures « chatbot » et les digressions méta (capacité / Accueil).
  * Garde le fond utile.

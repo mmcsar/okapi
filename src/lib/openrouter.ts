@@ -130,6 +130,30 @@ function isPaymentBlocked(status: number, message?: string) {
   );
 }
 
+/** Voix française naturelle via la clé déjà utilisée pour le chat. */
+export async function openRouterSpeech(text: string) {
+  const key = requireOpenRouterKey();
+  const model =
+    process.env.OPENROUTER_TTS_MODEL?.trim() || "fish-audio/s2.1-pro-free:free";
+  const voice = process.env.OPENROUTER_TTS_VOICE?.trim();
+  const res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
+    method: "POST",
+    headers: openRouterHeaders(key),
+    body: JSON.stringify({
+      model,
+      input: text,
+      ...(voice ? { voice } : {}),
+      response_format: "mp3",
+      instructions:
+        "Tu es un francophone de France. Lis le texte en français, avec une prononciation naturelle, des liaisons, et un ton posé de discussion. N’utilise pas d’accent anglais.",
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`speech ${res.status}`);
+  }
+  return Buffer.from(await res.arrayBuffer());
+}
+
 function openRouterHeaders(key: string) {
   return {
     Authorization: `Bearer ${key}`,

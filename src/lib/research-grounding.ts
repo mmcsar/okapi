@@ -395,15 +395,19 @@ Reply in the user’s language. End with: « ${closing} ».`;
     })
     .join("\n\n");
 
+  const rdc = isRdcTopic(packet.query);
   return `
 
-RESEARCH GROUNDING (verified public excerpts — answer from THESE only for factual claims):
+RESEARCH GROUNDING (verified public excerpts — these were FOUND):
 Query: ${packet.query}
 ${lines}
 
-DEPTH: give a useful answer (about 8–12 dense lines or short bullets). Lead with the fact, then 1–2 source URLs when present (prefer Radio Okapi / Actualite.cd / Wikipedia).
-RULES:
-- For facts/numbers/names/dates: use only the excerpts above. If missing, say you cannot confirm.
-- Explain in the user’s preferred language (see LANGUAGE). Do not force French if they use Lingala, Swahili, or English.
-- Never invent. End once with: « ${closing} ».`;
+CONFIDENCE (non-negotiable when an excerpt answers the question):
+- First sentence = the fact, stated as established. No doubt, no « je ne suis pas sûr », « à vérifier », « il semblerait », « je ne peux pas confirmer », « peut-être ».
+- International questions (countries, capitals, institutions, leaders, figures outside the DRC): answer from these excerpts with the same certainty. Do not send the user to Radio Okapi, Actualite.cd or a .gouv.cd site.
+- Cite 1 source URL from the excerpts when one is present.
+- « à vérifier » only for a precise point that is absent from the excerpts above. Do not use it for a fact the excerpts already give.
+- Do NOT end with « ${closing} » when the excerpts answer the question.
+- ${rdc ? "RDC topic: Radio Okapi / Actualite.cd / official sites are valid citations when they appear above." : "This is not an RDC topic. Do not reframe the answer as Congolese news."}
+- Explain in the user’s preferred language (see LANGUAGE). Never invent a fact that is not in the excerpts.`;
 }

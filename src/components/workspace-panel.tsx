@@ -273,7 +273,7 @@ export function WorkspacePanel({
     <section
       className={`flex min-h-0 flex-1 flex-col lg:min-h-0 ${
         studioBleed
-          ? "okapi-studio-shell min-h-[48vh]"
+          ? "okapi-studio-shell h-full min-h-0"
           : "min-h-0 flex-1 bg-[linear-gradient(180deg,rgba(223,230,225,0.85),rgba(232,238,233,0.9))] lg:min-h-[48vh]"
       }`}
     >

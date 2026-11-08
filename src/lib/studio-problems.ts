@@ -86,6 +86,34 @@ function analyzeHtml(html: string): StudioProblem[] {
     });
   }
 
+  if (/tool_call|old_string\s*=|file_path\s*=\s*['"][^'"]+\.html/i.test(trimmed)) {
+    out.push({
+      id: "html-tool-leak",
+      severity: "error",
+      fileId: "app.html",
+      message:
+        "Faux appel d’outil dans la page (old_string / file_path). Debug build ne peut pas l’exécuter tel quel.",
+    });
+  }
+
+  if (!/name=["']viewport["']/i.test(trimmed) || !/width\s*=\s*device-width/i.test(trimmed)) {
+    out.push({
+      id: "html-viewport",
+      severity: "warning",
+      fileId: "app.html",
+      message: "Pas de viewport width=device-width — le téléphone rétrécit toute la page.",
+    });
+  }
+
+  if (!/\b(?:sm|md|lg):/.test(trimmed) && !/@media[^{]*(?:min|max)-width/i.test(trimmed)) {
+    out.push({
+      id: "html-breakpoints",
+      severity: "warning",
+      fileId: "app.html",
+      message: "Pas de classes sm: / md: — la page ne change pas entre téléphone et grand écran.",
+    });
+  }
+
   if (trimmed.length < 350) {
     out.push({
       id: "html-short",
