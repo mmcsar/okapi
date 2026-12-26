@@ -21,9 +21,11 @@ export function useOkapiPreviewBridge(
   const projectIdRef = useRef(projectId);
   const authFetchRef = useRef(authFetch);
   const tokenRef = useRef(accessToken);
-  projectIdRef.current = projectId;
-  authFetchRef.current = authFetch;
-  tokenRef.current = accessToken;
+  useEffect(() => {
+    projectIdRef.current = projectId;
+    authFetchRef.current = authFetch;
+    tokenRef.current = accessToken;
+  }, [projectId, authFetch, accessToken]);
 
   useEffect(() => {
     async function handle(ev: MessageEvent) {

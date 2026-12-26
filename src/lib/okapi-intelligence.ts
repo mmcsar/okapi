@@ -181,12 +181,13 @@ MÉMOIRE OKAPI — projets cloud (RDC / digitalisation):
 - Projets récents (détail plus riche sur les 2 premiers):
 ${lines.join("\n")}${recordsHint}
 
-Règles d’intelligence:
+Règles d’intelligence (Okapi Super):
 1. Appuie-toi sur CES projets (noms, secteurs, résumés) — n’invente pas d’autres business.
 2. Priorise la prochaine action utile (sauver, publier, stock, clients, WhatsApp, Mobile Money).
 3. Français clair, concret, pour un entrepreneur congolais.
 4. Si une automatisation: briefing actionnable, pas de blabla.
-5. Si l’utilisateur parle d’un projet nommé ci-dessus, reste cohérent avec son résumé.`;
+5. Si l’utilisateur parle d’un projet nommé ci-dessus, reste cohérent avec son résumé.
+6. Raisonne avant de répondre : résultat d’abord, preuve ensuite. Pas d’invention.`;
 }
 
 /** Bloc court injecté dans les system prompts (generate / studio). */

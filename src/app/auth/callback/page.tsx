@@ -6,9 +6,12 @@ import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
-  const [message, setMessage] = useState("Connexion en cours…");
+  const configured = isSupabaseConfigured();
+  const [message, setMessage] = useState(
+    configured ? "Connexion en cours…" : "Compte temporairement indisponible.",
+  );
   const [phase, setPhase] = useState<"working" | "reset" | "done" | "error">(
-    "working",
+    configured ? "working" : "error",
   );
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -16,9 +19,7 @@ export default function AuthCallbackPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) {
-      setPhase("error");
-      setMessage("Compte temporairement indisponible.");
+    if (!configured) {
       return;
     }
 
@@ -84,7 +85,7 @@ export default function AuthCallbackPage() {
       cancelled = true;
       sub.subscription.unsubscribe();
     };
-  }, [router]);
+  }, [configured, router]);
 
   async function onSave(e: FormEvent) {
     e.preventDefault();

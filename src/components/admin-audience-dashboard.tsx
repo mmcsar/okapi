@@ -169,6 +169,7 @@ export function AdminAudienceDashboard() {
   const [guests, setGuests] = useState<Guest[]>([]);
 
   const load = useCallback(async () => {
+    await Promise.resolve();
     setLoading(true);
     setError(null);
     setSetupRequired(false);
@@ -204,7 +205,10 @@ export function AdminAudienceDashboard() {
   }, []);
 
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const maxBar = Math.max(

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
 import {
   assistantDisplayText,
@@ -59,6 +59,8 @@ import {
 } from "@/lib/intent";
 import { resolveGenerateMode, wantsLargeProject } from "@/lib/fullstack";
 import {
+  engineRequiresPaid,
+  engineShortLabel,
   getStoredEngine,
   OKAPI_ENGINES,
   setStoredEngine,
@@ -127,6 +129,29 @@ function greetingFromHour(hour: number, lang: OkapiLangCode = "fr") {
   if (hour < 18) return "Bon après-midi";
   return "Bonsoir";
 }
+
+const OKAPI_STARTERS = [
+  {
+    id: "ask",
+    label: "Conseil métier",
+    prompt:
+      "Donne-moi 5 conseils concrets pour vendre au marché de Lubumbashi, en CDF et Mobile Money.",
+    lane: "conseil" as const,
+  },
+  {
+    id: "app",
+    label: "Créer une app",
+    prompt:
+      "Crée une app pour une boutique à Gombe : catalogue, panier et paiement Mobile Money.",
+    lane: "creer" as const,
+  },
+  {
+    id: "funza",
+    label: "FUNZA école",
+    prompt: "",
+    lane: "conseil" as const,
+  },
+] as const;
 
 function composerFollowUp(status: string): "retry" | "quota" | null {
   if (/limite gratuite du jour|limite du jour|okapi_quota/i.test(status)) {
@@ -197,16 +222,14 @@ export function HomeDashboard({
   const [studioHandoffReady, setStudioHandoffReady] = useState(false);
   const [debugArmed, setDebugArmed] = useState(false);
   const [devMode, setDevMode] = useState(false);
-  const [engine, setEngine] = useState<OkapiEngine>("flash");
+  const [engine, setEngine] = useState<OkapiEngine>(getStoredEngine);
   const [engineOpen, setEngineOpen] = useState(false);
   /** Abonnement actif → Pro autorisé. Invité / free → Flash seulement. */
   const [paidAccess, setPaidAccess] = useState(false);
   /** conseil = savoir/contenu (pas Studio) · creer = apps + handoff Studio */
-  const [agentLane, setAgentLane] = useState<OkapiAgentLane>("conseil");
+  const [agentLane, setAgentLane] = useState<OkapiAgentLane>(getStoredAgentLane);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [device, setDevice] = useState<"mobile" | "desktop">("mobile");
-  // Stable on SSR + first paint to avoid hydration mismatch (Date differs server/client).
-  const [greeting, setGreeting] = useState("Bonjour");
   const [voiceOut, setVoiceOut] = useState(false);
   const [draftVoice, setDraftVoice] = useState("");
   const [attachedImage, setAttachedImage] = useState<AttachedImage | null>(null);
@@ -218,7 +241,13 @@ export function HomeDashboard({
   const [shareBusy, setShareBusy] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<string | null>(null);
   const [saveBusy, setSaveBusy] = useState(false);
-  const [language, setLanguage] = useState<OkapiLangCode>("auto");
+  const [language, setLanguage] = useState<OkapiLangCode>(getStoredLanguage);
+  // Stable on SSR + first paint to avoid hydration mismatch (Date differs server/client).
+  const greeting = useSyncExternalStore(
+    () => () => undefined,
+    () => greetingFromHour(new Date().getHours(), language),
+    () => "Bonjour",
+  );
   const [copiedMsgKey, setCopiedMsgKey] = useState<string | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
@@ -365,7 +394,6 @@ export function HomeDashboard({
 
   useEffect(() => {
     const sync = () => setLanguage(getStoredLanguage());
-    sync();
     window.addEventListener("focus", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
@@ -375,15 +403,15 @@ export function HomeDashboard({
   }, []);
 
   useEffect(() => {
-    setEngine(getStoredEngine());
-    setAgentLane(getStoredAgentLane());
-  }, []);
-
-  useEffect(() => {
     if (!user) {
-      setPaidAccess(false);
-      setEngine("flash");
-      setStoredEngine("flash");
+      void Promise.resolve().then(() => setPaidAccess(false));
+      const stored = getStoredEngine();
+      if (engineRequiresPaid(stored)) {
+        void Promise.resolve().then(() => {
+          setEngine("flash");
+          setStoredEngine("flash");
+        });
+      }
       return;
     }
     let cancelled = false;
@@ -397,14 +425,20 @@ export function HomeDashboard({
         const paid = Boolean(data?.subscription?.active);
         setPaidAccess(paid);
         if (!paid) {
-          setEngine("flash");
-          setStoredEngine("flash");
+          const stored = getStoredEngine();
+          if (engineRequiresPaid(stored)) {
+            setEngine("flash");
+            setStoredEngine("flash");
+          }
         }
       } catch {
         if (!cancelled) {
           setPaidAccess(false);
-          setEngine("flash");
-          setStoredEngine("flash");
+          const stored = getStoredEngine();
+          if (engineRequiresPaid(stored)) {
+            setEngine("flash");
+            setStoredEngine("flash");
+          }
         }
       }
     })();
@@ -484,14 +518,13 @@ export function HomeDashboard({
     devModeRef.current = devMode;
   }, [devMode]);
 
-  useEffect(() => {
-    setGreeting(greetingFromHour(new Date().getHours(), language));
-  }, [language]);
-
   const openInStudioRef = useRef(openInStudio);
-  openInStudioRef.current = openInStudio;
+  useEffect(() => {
+    openInStudioRef.current = openInStudio;
+  }, [openInStudio]);
 
   useEffect(() => {
+    void Promise.resolve().then(() => {
     setPrompt("");
     setStatus(null);
     setSending(false);
@@ -626,6 +659,7 @@ export function HomeDashboard({
       }
     }
     memoryReadyRef.current = true;
+    });
     // openInStudio lu via ref : ne pas le mettre en deps (sinon ça efface la preview au clic Studio)
   }, [resetKey, initialProject, stopListen, stopSpeak]);
 
@@ -688,13 +722,15 @@ export function HomeDashboard({
 
   // Accueil Agent = jamais Studio immersif. Studio uniquement si openInStudio (#studio).
   useEffect(() => {
-    if (!openInStudio) {
-      setDevMode(false);
-      return;
-    }
-    setDevMode(true);
-    setDebugArmed(false);
-    setStudioFocusKey((k) => k + 1);
+    void Promise.resolve().then(() => {
+      if (!openInStudio) {
+        setDevMode(false);
+        return;
+      }
+      setDevMode(true);
+      setDebugArmed(false);
+      setStudioFocusKey((k) => k + 1);
+    });
   }, [openInStudio, studioKick]);
 
   function onChatScroll() {
@@ -2215,7 +2251,7 @@ export function HomeDashboard({
   const messageListBlock =
     messages.length > 0 ? (
       <div
-        className={`okapi-chat-thread w-full space-y-3 text-left ${split ? "" : "max-w-2xl"}`}
+        className={`okapi-chat-thread flex w-full flex-col gap-4 text-left ${split ? "" : "max-w-2xl"}`}
       >
         {messages.map((msg, i) => {
           const isStreamingAssistant =
@@ -2243,14 +2279,14 @@ export function HomeDashboard({
           return (
             <div
               key={`${msg.role}-${i}`}
-              className={`okapi-chat-bubble rounded-2xl px-3.5 py-3 text-[13px] leading-relaxed whitespace-pre-wrap ${
+              className={`okapi-chat-bubble rounded-[22px] px-4 py-3.5 whitespace-pre-wrap sm:px-5 sm:py-4 ${
                 isStreamingAssistant
                   ? "okapi-chat-bubble--streaming"
                   : "okapi-chat-bubble--enter"
               } ${
                 msg.role === "user"
-                  ? "okapi-chat-bubble--user ml-6 sm:ml-10"
-                  : "okapi-chat-bubble--assistant mr-4 sm:mr-8"
+                  ? "okapi-chat-bubble--user ml-auto max-w-[min(100%,34rem)] text-[15px] leading-relaxed"
+                  : "okapi-chat-bubble--assistant max-w-[min(100%,44rem)] text-base leading-7 sm:text-[17px] sm:leading-8"
               }`}
               style={{ animationDelay: `${Math.min(i, 8) * 0.04}s` }}
             >
@@ -2462,6 +2498,37 @@ export function HomeDashboard({
         formSplit ? "" : "max-w-2xl"
       }`}
     >
+      {!formSplit && messages.length === 0 ? (
+        <div className="mb-3 flex flex-wrap justify-center gap-2">
+          {OKAPI_STARTERS.map((starter) => (
+            <button
+              key={starter.id}
+              type="button"
+              className="okapi-starter"
+              onClick={() => {
+                if (starter.id === "funza") {
+                  onNavigate?.("funza");
+                  return;
+                }
+                setAgentLane(starter.lane);
+                setStoredAgentLane(starter.lane);
+                if (starter.lane === "conseil") {
+                  setStudioHandoffReady(false);
+                  setDevMode(false);
+                }
+                promptRef.current = starter.prompt;
+                setPrompt(starter.prompt);
+                setStatus(null);
+                queueMicrotask(() =>
+                  composerFormRef.current?.requestSubmit(),
+                );
+              }}
+            >
+              {starter.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="okapi-composer-shell">
         {attachedImage ? (
           <div className="mb-2 flex items-center gap-3 rounded-xl border border-[var(--okapi-stroke)] bg-okapi-mist/60 px-3 py-2">
@@ -2561,14 +2628,14 @@ export function HomeDashboard({
                           ? "Modifie, debug, ou dis ce qu’il faut changer…"
                           : "App, site… ou « crée une image… »"
           }
-          className="min-h-[52px] w-full resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed outline-none placeholder:text-okapi-ink/35"
+          className="min-h-[56px] w-full resize-none bg-transparent px-2 py-2 text-base leading-relaxed outline-none placeholder:text-okapi-ink/38"
         />
         {draftVoice ? (
           <p className="px-2 text-xs italic text-okapi-ink/45">{draftVoice}</p>
         ) : null}
         <div className="mt-1 flex flex-col gap-1.5">
           <div
-            className="inline-flex h-9 w-full items-stretch rounded-lg border border-[var(--okapi-stroke)] bg-okapi-mist p-0.5 sm:w-auto sm:self-start"
+            className="inline-flex h-10 w-full items-stretch rounded-full border border-[var(--okapi-stroke)] bg-white/70 p-0.5 sm:w-auto sm:self-start"
             role="group"
             aria-label="Mode agent"
           >
@@ -2582,10 +2649,10 @@ export function HomeDashboard({
                 setDevMode(false);
                 onNavigate?.("home");
               }}
-              className={`min-w-0 flex-1 rounded-md px-2 text-[11px] font-semibold transition disabled:opacity-60 sm:flex-none sm:px-2.5 ${
+              className={`min-w-0 flex-1 rounded-full px-3 text-[12px] font-semibold transition disabled:opacity-60 sm:flex-none sm:px-3.5 ${
                 agentLane === "conseil"
-                  ? "bg-white text-okapi-forest shadow-sm"
-                  : "text-okapi-ink/50"
+                  ? "bg-okapi-forest text-white shadow-sm"
+                  : "text-okapi-ink/50 hover:text-okapi-ink"
               }`}
               title="Questions, recherche, contenus — sans Studio"
               aria-pressed={agentLane === "conseil"}
@@ -2600,10 +2667,10 @@ export function HomeDashboard({
                 setAgentLane("creer");
                 setStoredAgentLane("creer");
               }}
-              className={`min-w-0 flex-1 rounded-md px-2 text-[11px] font-semibold transition disabled:opacity-60 sm:flex-none sm:px-2.5 ${
+              className={`min-w-0 flex-1 rounded-full px-3 text-[12px] font-semibold transition disabled:opacity-60 sm:flex-none sm:px-3.5 ${
                 agentLane === "creer"
-                  ? "bg-white text-okapi-forest shadow-sm"
-                  : "text-okapi-ink/50"
+                  ? "okapi-gold-button shadow-sm"
+                  : "text-okapi-ink/50 hover:text-okapi-ink"
               }`}
               title="Créer des apps + ouvrir Studio"
               aria-pressed={agentLane === "creer"}
@@ -2634,7 +2701,7 @@ export function HomeDashboard({
                 aria-expanded={engineOpen}
                 aria-haspopup="listbox"
               >
-                {engine === "pro" ? "Pro" : "Flash"}
+                {engineShortLabel(engine)}
                 <span className="text-[10px] font-medium text-okapi-ink/35">
                   ▾
                 </span>
@@ -2646,7 +2713,7 @@ export function HomeDashboard({
                 >
                   {OKAPI_ENGINES.map((item) => {
                     const active = engine === item.id;
-                    const locked = item.id === "pro" && !paidAccess;
+                    const locked = Boolean(item.paid) && !paidAccess;
                     return (
                       <button
                         key={item.id}
@@ -2871,15 +2938,16 @@ export function HomeDashboard({
           ) : null}
         </div>
       ) : messages.length === 0 && !formSplit ? null : (
-        <p className="mt-1.5 text-[10px] leading-snug text-okapi-ink/35">
-          Okapi peut se tromper — vérifie les infos importantes.
-          <span className="hidden sm:inline">
-            {" "}
+        <p className="mt-2 text-xs leading-5 text-okapi-ink/65">
+          <span className="block font-medium text-okapi-ink/75">
+            Okapi peut se tromper — vérifie les infos importantes.
+          </span>
+          <span className="mt-0.5 block text-[11px] leading-4 text-okapi-ink/55">
             {debugArmed
-              ? "· Debug : colle l’erreur puis Envoyer."
+              ? "Debug : colle l’erreur, puis Envoyer."
               : agentLane === "creer"
-                ? "· Créateur : Preview ici · Studio via menu."
-                : "· Conseiller : chat & contenus — pas Studio."}
+                ? "Créateur : Preview ici. Studio dans le menu."
+                : "Conseiller : chat et contenus. Pas Studio."}
           </span>
         </p>
       )}
@@ -2891,15 +2959,15 @@ export function HomeDashboard({
       className={`ml-0 flex min-h-0 flex-1 flex-col overflow-hidden ${
         immersiveStudio
           ? "okapi-studio-shell rounded-none border-0 lg:ml-0"
-          : "app-shell rounded-[22px] lg:ml-2"
+          : "app-shell rounded-[28px] lg:ml-3"
       }`}
     >
       {immersiveStudio ? null : (
       <header
-        className="flex items-center justify-between gap-3 border-b border-[var(--okapi-stroke)] px-3 py-2.5 lg:px-4"
+        className="okapi-topbar flex items-center justify-between gap-3 px-3 py-3 lg:px-5"
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className={`relative h-8 w-8 shrink-0 overflow-hidden rounded-xl ring-1 ring-[var(--okapi-stroke)] ${previewHtml ? "" : "hidden sm:block"}`}>
+          <div className={`relative h-8 w-8 shrink-0 overflow-hidden rounded-xl ring-2 ring-[rgba(245,197,66,0.42)] ${previewHtml ? "" : "hidden sm:block"}`}>
             <Image
               src="/okapi-logo.png"
               alt=""
@@ -3031,34 +3099,36 @@ export function HomeDashboard({
             className={`scrollbar-thin mx-auto flex w-full min-h-0 flex-1 flex-col overflow-y-auto ${
               split
                 ? "max-w-xl px-3 pb-2 pt-3"
-                : "max-w-2xl items-stretch px-4 py-6 text-left lg:px-8"
+                : messages.length === 0
+                  ? "max-w-2xl items-center justify-center px-4 py-8 text-center lg:px-8"
+                  : "max-w-2xl items-stretch px-4 py-6 text-left lg:px-8"
             }`}
           >
             {!split ? (
-              <div className="fade-up mb-2 flex w-full flex-col items-start">
-                <div className="mb-5 flex items-center gap-3">
-                  <div className="relative h-12 w-12 overflow-hidden rounded-2xl shadow-[0_8px_20px_rgba(20,38,28,0.15)] ring-1 ring-[var(--okapi-stroke)]">
-                    <Image
-                      src="/okapi-logo.png"
-                      alt="Okapi"
-                      fill
-                      sizes="48px"
-                      className="object-cover object-[48%_26%]"
-                      priority
-                    />
-                  </div>
-                  <div>
-                    <h1 className="font-[family-name:var(--font-syne)] text-2xl font-bold tracking-tight sm:text-3xl">
-                      {greeting}, {displayName}
-                    </h1>
-                    <p className="mt-1 text-sm text-okapi-ink/50">
-                      {agentLane === "creer"
-                        ? "Décris l’app — Preview ici. Joins une image si besoin."
-                        : "Okapi peut se tromper — vérifie les infos importantes."}
-                    </p>
-                  </div>
+              messages.length === 0 ? (
+              <div className="okapi-hero fade-up flex w-full flex-col items-center">
+                <p className="okapi-hero-kicker">Okapi IA</p>
+                <div className="relative mt-5 h-16 w-16 overflow-hidden rounded-[22px] shadow-[0_16px_36px_rgba(7,20,15,0.28)] ring-2 ring-[rgba(245,197,66,0.45)]">
+                  <Image
+                    src="/okapi-logo.png"
+                    alt="Okapi"
+                    fill
+                    sizes="64px"
+                    className="object-cover object-[48%_26%]"
+                    priority
+                  />
                 </div>
+                <h1 className="mt-5 font-[family-name:var(--font-fraunces)] text-[2rem] font-light italic leading-[1.15] tracking-tight sm:text-5xl">
+                  {greeting},{" "}
+                  <span className="okapi-gold-text font-normal not-italic">{displayName}</span>
+                </h1>
+                <p className="mt-3 max-w-md text-sm leading-relaxed text-okapi-ink/60 sm:text-base">
+                  {agentLane === "creer"
+                    ? "Décris l’app. La preview s’ouvre ici. Studio reste dans le menu."
+                    : "Un conseil, un texte, une recherche — ou FUNZA pour l’école."}
+                </p>
               </div>
+              ) : null
             ) : (
               <div className="mb-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-okapi-ink/35">

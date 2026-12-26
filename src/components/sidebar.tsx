@@ -12,6 +12,16 @@ type NavItem = {
 
 const createItems: NavItem[] = [
   {
+    id: "dashboard",
+    label: "Tableau de bord",
+    hint: "Vue",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z" />
+      </svg>
+    ),
+  },
+  {
     id: "home",
     label: "Agent",
     hint: "2 modes",
@@ -50,6 +60,21 @@ const createItems: NavItem[] = [
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
         <circle cx="12" cy="12" r="8" />
         <path d="M12 8v4l2.5 1.5" />
+      </svg>
+    ),
+  },
+];
+
+const educationItems: NavItem[] = [
+  {
+    id: "funza",
+    label: "FUNZA",
+    hint: "École",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M4 19V7l8-4 8 4v12" />
+        <path d="M4 19l8-4 8 4" />
+        <path d="M12 7v8" />
       </svg>
     ),
   },
@@ -127,23 +152,19 @@ export function Sidebar({
           type="button"
           onClick={() => go(item.id)}
           aria-current={active ? "page" : undefined}
-          className={`okapi-nav-item flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium ${
+          className={`okapi-nav-item flex w-full items-center gap-2.5 rounded-2xl px-2.5 py-2 text-left text-sm font-medium ${
             active
               ? "okapi-nav-item--active"
-              : "text-okapi-ink/65 hover:text-okapi-ink"
+              : item.id === "funza"
+                ? "okapi-nav-item--funza text-okapi-ink/80 hover:text-okapi-ink"
+                : "text-okapi-ink/70 hover:text-okapi-ink"
           }`}
         >
-          <span className={active ? "opacity-100" : "opacity-70"}>{item.icon}</span>
-          <span className="min-w-0 flex-1 truncate">{item.label}</span>
-          {item.hint ? (
-            <span
-              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
-                active ? "bg-white/20 text-white/90" : "bg-okapi-mist text-okapi-ink/40"
-              }`}
-            >
-              {item.hint}
-            </span>
-          ) : null}
+          <span className="okapi-nav-icon">{item.icon}</span>
+          <span className={`min-w-0 flex-1 ${compact ? "truncate" : "leading-snug"}`}>
+            {item.label}
+          </span>
+          {item.hint ? <span className="okapi-nav-hint">{item.hint}</span> : null}
         </button>
       );
     });
@@ -153,33 +174,35 @@ export function Sidebar({
     <div className="flex h-full min-h-0 flex-col">
       <div className={`flex items-center gap-3 px-1 ${compact ? "px-0.5" : ""}`}>
         <div
-          className={`relative overflow-hidden ring-1 ring-[var(--okapi-stroke)] ${
-            compact ? "h-9 w-9 rounded-xl" : "h-11 w-11 rounded-2xl"
+          className={`okapi-nav-brand-mark relative overflow-hidden ${
+            compact ? "h-9 w-9 rounded-xl" : "h-12 w-12 rounded-2xl"
           }`}
         >
           <Image
             src="/okapi-logo.png"
             alt="Logo Okapi"
             fill
-            sizes="44px"
+            sizes="48px"
             className="object-cover object-[48%_28%]"
             priority
           />
         </div>
         <div className={compact ? "min-w-0" : undefined}>
           <p
-            className={`font-[family-name:var(--font-syne)] font-bold leading-none tracking-tight ${
-              compact ? "text-base" : "text-xl"
+            className={`font-[family-name:var(--font-fraunces)] font-medium italic leading-none tracking-tight ${
+              compact ? "text-base" : "text-[1.45rem]"
             }`}
           >
             Okapi
           </p>
           {!compact ? (
-            <p className="mt-1 text-[11px] font-medium uppercase tracking-[0.12em] text-okapi-ink/40">
+            <p className="mt-1.5 text-[10px] font-bold uppercase tracking-[0.22em] text-okapi-gold-deep">
               MMC SARL
             </p>
           ) : (
-            <p className="mt-0.5 truncate text-[10px] text-okapi-ink/40">Studio</p>
+            <p className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-okapi-gold-deep">
+              Studio
+            </p>
           )}
         </div>
       </div>
@@ -187,78 +210,60 @@ export function Sidebar({
       <button
         type="button"
         onClick={newChat}
-        className={`okapi-nav-new mt-4 flex w-full items-center justify-center gap-2 text-sm font-semibold text-white ${
+        className={`okapi-nav-new mt-4 flex w-full items-center justify-center gap-2 text-sm font-semibold ${
           compact
             ? "rounded-xl px-3 py-2.5"
             : "mt-5 rounded-2xl px-4 py-3"
         }`}
       >
-        <span className="text-base leading-none">+</span>
+        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#14261c]/12 text-sm leading-none">
+          +
+        </span>
         {compact ? "Nouveau" : "Nouvelle conversation"}
       </button>
 
       <nav
-        className={`flex-1 space-y-3 ${compact ? "mt-3" : "mt-5 space-y-4"}`}
+        className={`scrollbar-thin min-h-0 flex-1 space-y-3 overflow-y-auto ${compact ? "mt-3" : "mt-5 space-y-4"}`}
         aria-label="Navigation Okapi"
       >
-        <div className="space-y-0.5">
-          {!compact ? (
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-okapi-ink/35">
-              Créer
-            </p>
-          ) : null}
+        <div className="space-y-1">
+          {!compact ? <p className="okapi-nav-section">Créer</p> : null}
           {renderNav(createItems)}
         </div>
-        <div className="space-y-0.5">
-          {!compact ? (
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-okapi-ink/35">
-              Compte
-            </p>
-          ) : null}
+        <div className="space-y-1">
+          {!compact ? <p className="okapi-nav-section">Éducation</p> : null}
+          {renderNav(educationItems)}
+        </div>
+        <div className="space-y-1">
+          {!compact ? <p className="okapi-nav-section">Compte</p> : null}
           {renderNav(accountItems)}
         </div>
       </nav>
 
-      <div
-        className={`okapi-nav-user mt-auto border border-[var(--okapi-stroke)] ${
-          compact ? "rounded-xl p-1" : "rounded-2xl p-1.5"
+      <button
+        type="button"
+        onClick={() => go("login")}
+        className={`okapi-nav-user mt-auto flex w-full items-center gap-3 text-left ${
+          compact ? "rounded-xl p-2" : "rounded-[1.35rem] p-2.5"
         }`}
       >
-        {!compact ? (
-        <div className="flex items-center gap-2 rounded-xl bg-okapi-amber/15 px-2 py-2">
-          <div className="relative h-8 w-8 overflow-hidden rounded-full">
-            <Image
-              src="/okapi-logo.png"
-              alt=""
-              fill
-              sizes="32px"
-              className="object-cover object-[48%_26%]"
-            />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">Okapi</p>
-            <p className="truncate text-[11px] text-okapi-ink/45">
+        <span className="okapi-nav-avatar">
+          {(userLabel || "?").slice(0, 1).toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-[family-name:var(--font-fraunces)] text-[1.05rem] italic leading-none">
+            {userLabel}
+          </span>
+          <span className="mt-1 block truncate text-[11px] font-semibold text-okapi-gold-deep">
+            {loggedIn ? "Compte MMC" : "Se connecter"}
+          </span>
+          {!compact ? (
+            <span className="mt-0.5 block truncate text-[10px] uppercase tracking-[0.14em] text-okapi-ink/35">
               Plateforme IA · MMC SARL
-            </p>
-          </div>
-        </div>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => go("login")}
-          className="mt-0.5 flex w-full items-center gap-2 px-2 py-2 text-left"
-        >
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-okapi-forest text-xs font-bold text-white">
-            {(userLabel || "?").slice(0, 1).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{userLabel}</p>
-            <p className="truncate text-[11px] text-okapi-ink/40">
-              {loggedIn ? "Compte" : "Se connecter"}
-            </p>
-          </div>
-        </button>
-      </div>
+            </span>
+          ) : null}
+        </span>
+      </button>
     </div>
   );
 

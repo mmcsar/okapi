@@ -1,6 +1,6 @@
-/** Moteurs Okapi — noms produit (jamais de vendors côté UI). */
+/** Moteurs Okapi — Flash/Pro inchangés. GPT et Gemini en plus. */
 
-export type OkapiEngine = "flash" | "pro";
+export type OkapiEngine = "flash" | "pro" | "gpt" | "gemini";
 
 export const OKAPI_ENGINE_KEY = "okapi_engine";
 
@@ -9,23 +9,46 @@ export const OKAPI_ENGINES: {
   label: string;
   hint: string;
   badge?: string;
+  paid?: boolean;
 }[] = [
   {
     id: "flash",
     label: "Okapi Flash",
-    hint: "Rapide — apps & Preview (Créateur)",
+    hint: "Rapide — apps, Preview, questions simples",
     badge: "Créateur",
+  },
+  {
+    id: "gpt",
+    label: "GPT",
+    hint: "OpenAI — réponses nettes, code et conseil",
+  },
+  {
+    id: "gemini",
+    label: "Gemini",
+    hint: "Google — rapide, images et synthèse",
   },
   {
     id: "pro",
     label: "Okapi Pro",
-    hint: "Modèle avancé — réservé aux abonnés Entreprise Plus",
+    hint: "Super intelligence — raisonnement profond (Plus)",
     badge: "Plus",
+    paid: true,
   },
 ];
 
 export function isOkapiEngine(v: unknown): v is OkapiEngine {
-  return v === "flash" || v === "pro";
+  return v === "flash" || v === "pro" || v === "gpt" || v === "gemini";
+}
+
+export function engineRequiresPaid(engine: OkapiEngine) {
+  return engine === "pro";
+}
+
+export function engineShortLabel(engine: OkapiEngine) {
+  if (engine === "pro") return "Pro";
+  if (engine === "gpt") return "GPT";
+  if (engine === "gemini") return "Gemini";
+  return "Flash";
 }
 
 export function getStoredEngine(): OkapiEngine {
@@ -39,8 +62,8 @@ export function setStoredEngine(engine: OkapiEngine) {
   window.localStorage.setItem(OKAPI_ENGINE_KEY, engine);
 }
 
-/** Resolve API `engine` body field. */
+/** Resolve API `engine` body field. Inconnu → Flash (ne casse pas). */
 export function resolveEngine(raw?: string | null): OkapiEngine {
   const v = (raw || "flash").toLowerCase().trim();
-  return v === "pro" ? "pro" : "flash";
+  return isOkapiEngine(v) ? v : "flash";
 }

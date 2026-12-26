@@ -160,6 +160,7 @@ export function AdminExecutiveDashboard() {
   const [data, setData] = useState<OverviewPayload | null>(null);
 
   const load = useCallback(async () => {
+    await Promise.resolve();
     setLoading(true);
     setError(null);
     try {
@@ -182,7 +183,10 @@ export function AdminExecutiveDashboard() {
   }, []);
 
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const c = data?.counts;

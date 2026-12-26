@@ -34,6 +34,7 @@ export function ProjectsPanel({
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    await Promise.resolve();
     if (!user) return;
     setLoading(true);
     setError(null);
@@ -68,10 +69,13 @@ export function ProjectsPanel({
   useEffect(() => {
     if (!ready) return;
     if (!user) {
-      setProjects([]);
+      void Promise.resolve().then(() => setProjects([]));
       return;
     }
-    void load();
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [ready, user, load]);
 
   async function remove(id: string) {

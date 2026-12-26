@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Manrope, Syne } from "next/font/google";
+import { DM_Sans, Fraunces, Manrope, Syne } from "next/font/google";
 import { Atmosphere3d } from "@/components/atmosphere-3d";
 import { PwaRegister } from "@/components/pwa-register";
 import "./globals.css";
@@ -13,6 +13,19 @@ const manrope = Manrope({
 const syne = Syne({
   variable: "--font-syne",
   subsets: ["latin"],
+  display: "swap",
+});
+
+const dmSans = DM_Sans({
+  variable: "--font-dm",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
+  subsets: ["latin"],
+  style: ["normal", "italic"],
   display: "swap",
 });
 
@@ -69,8 +82,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#1b4f3a" },
-    { media: "(prefers-color-scheme: dark)", color: "#1b4f3a" },
+    { media: "(prefers-color-scheme: light)", color: "#120c06" },
+    { media: "(prefers-color-scheme: dark)", color: "#120c06" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -82,7 +95,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="fr"
-      className={`${manrope.variable} ${syne.variable} h-full antialiased`}
+      className={`${manrope.variable} ${syne.variable} ${dmSans.variable} ${fraunces.variable} h-full antialiased`}
     >
       <body className="relative min-h-full font-sans text-okapi-ink">
         <PwaRegister />

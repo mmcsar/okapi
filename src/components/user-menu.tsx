@@ -33,7 +33,7 @@ export function UserMenu({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-full border border-[var(--okapi-stroke)] bg-white/75 py-1 pl-1 pr-3"
+        className="flex items-center gap-2 rounded-full border border-[var(--okapi-stroke)] bg-white/80 py-1 pl-1 pr-3 shadow-[0_6px_16px_rgba(20,38,28,0.06)] transition hover:border-[rgba(245,197,66,0.45)]"
       >
         <div className="flex h-8 w-8 items-center justify-center rounded-full bg-okapi-forest text-xs font-bold text-white">
           {loggedIn ? initial : "?"}
@@ -47,7 +47,17 @@ export function UserMenu({
       </button>
 
       {open ? (
-        <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-56 overflow-hidden rounded-2xl border border-[var(--okapi-stroke)] bg-white/95 py-2 backdrop-blur-xl">
+        <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-56 overflow-hidden rounded-2xl border border-[var(--okapi-stroke)] bg-white/96 py-2 shadow-[0_18px_40px_rgba(20,38,28,0.12)] backdrop-blur-xl">
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate("funza");
+              setOpen(false);
+            }}
+            className="flex w-full px-4 py-2.5 text-left text-sm font-semibold text-okapi-gold-deep transition hover:bg-okapi-mist"
+          >
+            FUNZA
+          </button>
           <button
             type="button"
             onClick={() => {

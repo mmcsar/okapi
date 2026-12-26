@@ -300,6 +300,18 @@ export function OkapiStudio({
   const [cmdQuery, setCmdQuery] = useState("");
   const [cmdIndex, setCmdIndex] = useState(0);
   const cmdInputRef = useRef<HTMLInputElement>(null);
+
+  function openQuickPalette() {
+    setQuickQuery("");
+    setQuickIndex(0);
+    setQuickOpen(true);
+  }
+
+  function openCmdPalette() {
+    setCmdQuery("");
+    setCmdIndex(0);
+    setCmdOpen(true);
+  }
   const [dirtyIds, setDirtyIds] = useState<Set<StudioFileId>>(() => new Set());
   /** Fichiers ouverts à la main (Ctrl+P) même encore vides. */
   const [pinnedIds, setPinnedIds] = useState<Set<StudioFileId>>(() => new Set());
@@ -368,10 +380,12 @@ export function OkapiStudio({
   const copiedAiTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const aiInputRef = useRef<HTMLTextAreaElement>(null);
   const seenContentRef = useRef<Set<StudioFileId>>(new Set());
-  const lastSeedKeyRef = useRef(0);
+  const [seenSeedKey, setSeenSeedKey] = useState(0);
+  const [seenSector, setSeenSector] = useState(sector);
   const aiAbortRef = useRef<AbortController | null>(null);
   const aiGenRef = useRef(0);
   const lastAiInstructionRef = useRef<string>("");
+  const [lastAiInstruction, setLastAiInstruction] = useState("");
   const [aiCanRetry, setAiCanRetry] = useState(false);
 
   const previewUrl = `okapi://preview/${previewSlug(title)}`;
@@ -412,14 +426,16 @@ export function OkapiStudio({
 
   /** Évite le stale closure après Accept (html parent pas encore mis à jour). */
   const htmlRef = useRef(html);
-  htmlRef.current = html;
+  useEffect(() => {
+    htmlRef.current = html;
+  }, [html]);
 
   // Si Preview ouverte mais html arrive juste après Accept → rafraîchir l’iframe
   const prevHtmlLenRef = useRef(0);
   useEffect(() => {
     const len = html?.trim().length ?? 0;
     if (previewOpen && len > 0 && prevHtmlLenRef.current === 0) {
-      setPreviewKey((k) => k + 1);
+      void Promise.resolve().then(() => setPreviewKey((k) => k + 1));
     }
     prevHtmlLenRef.current = len;
   }, [html, previewOpen]);
@@ -637,48 +653,48 @@ export function OkapiStudio({
     [onSaveCloud, accessToken, projectId, logTerm],
   );
 
-  useEffect(() => {
-    if (!seedKey || seedKey === lastSeedKeyRef.current) return;
-    lastSeedKeyRef.current = seedKey;
+  if (seedKey && seedKey !== seenSeedKey) {
+    setSeenSeedKey(seedKey);
     setPendingList([]);
     setDirtyIds(new Set());
     if (!seedMessages?.length) {
       setAiMessages([]);
-      return;
+    } else {
+      const brief = seedMessages.find((m) => m.role === "user")?.content || "";
+      const detected = resolveOkapiAgent({
+        sector,
+        instruction: brief,
+      });
+      setAgentId(detected.id);
+      setAiMessages(
+        seedMessages.map((m) => ({
+          role: m.role,
+          content: m.content,
+        })),
+      );
+      setAiOpen(true);
+      // Simple = Preview dès qu’il y a du HTML (parcours type Lovable)
+      setPreviewOpen(studioMode === "simple" && Boolean(html?.trim()));
+      const stamp = new Date().toLocaleTimeString("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      setTermLines((prev) => [
+        ...prev,
+        {
+          t: `[${stamp}] Pont Accueil → Studio · Agent ${detected.label}`,
+          kind: "ok",
+        },
+      ]);
     }
-    const brief = seedMessages.find((m) => m.role === "user")?.content || "";
-    const detected = resolveOkapiAgent({
-      sector,
-      instruction: brief,
-    });
-    setAgentId(detected.id);
-    setAiMessages(
-      seedMessages.map((m) => ({
-        role: m.role,
-        content: m.content,
-      })),
-    );
-    setAiOpen(true);
-    // Simple = Preview dès qu’il y a du HTML (parcours type Lovable)
-    setPreviewOpen(studioMode === "simple" && Boolean(html?.trim()));
-    const stamp = new Date().toLocaleTimeString("fr-FR", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-    setTermLines((prev) => [
-      ...prev,
-      {
-        t: `[${stamp}] Pont Accueil → Studio · Agent ${detected.label}`,
-        kind: "ok",
-      },
-    ]);
-  }, [seedKey, seedMessages, html, sector, studioMode]);
+  }
 
-  useEffect(() => {
+  if (sector !== seenSector) {
+    setSeenSector(sector);
     const fromSector = resolveOkapiAgent({ sector });
     if (fromSector.id !== "general") setAgentId(fromSector.id);
-  }, [sector]);
+  }
 
   const isFileVisible = useCallback(
     (f: StudioFile) =>
@@ -698,7 +714,9 @@ export function OkapiStudio({
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const activeIdRef = useRef(activeId);
-  activeIdRef.current = activeId;
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
 
   const syncMonacoProblems = useCallback(() => {
     const monaco = monacoRef.current;
@@ -841,118 +859,36 @@ export function OkapiStudio({
     id: string;
     label: string;
     hint: string;
-    run: () => void;
   };
 
   const studioCommands = useMemo<StudioCmd[]>(() => {
     const list: StudioCmd[] = [
-      {
-        id: "agent",
-        label: "Focus Agent Okapi",
-        hint: "Ctrl+L",
-        run: () => {
-          openAiPanel();
-          window.setTimeout(() => aiInputRef.current?.focus(), 60);
-        },
-      },
-      {
-        id: "quick",
-        label: "Quick Open fichier",
-        hint: "Ctrl+P",
-        run: () => setQuickOpen(true),
-      },
-      {
-        id: "terminal",
-        label: "Basculer Console Okapi",
-        hint: "Ctrl+`",
-        run: () => toggleStudioPanel("terminal"),
-      },
-      {
-        id: "dev-server",
-        label: "Debug build — Preview + problèmes",
-        hint: "F5",
-        run: () => debugBuild(),
-      },
-      {
-        id: "preview",
-        label: "Basculer panneau Preview",
-        hint: "",
-        run: () => toggleStudioPanel("preview"),
-      },
-      {
-        id: "explorer",
-        label: "Basculer Explorateur (fichiers)",
-        hint: "Ctrl+B",
-        run: () => toggleStudioPanel("explorer"),
-      },
-      {
-        id: "split-diff",
-        label: "Diff côte à côte / simple",
-        hint: "diff",
-        run: () => setSplitDiff((v) => !v),
-      },
-      {
-        id: "shortcuts",
-        label: "Voir les raccourcis",
-        hint: "Ctrl+Shift+/",
-        run: () => setHelpOpen(true),
-      },
+      { id: "agent", label: "Focus Agent Okapi", hint: "Ctrl+L" },
+      { id: "quick", label: "Quick Open fichier", hint: "Ctrl+P" },
+      { id: "terminal", label: "Basculer Console Okapi", hint: "Ctrl+`" },
+      { id: "dev-server", label: "Debug build — Preview + problèmes", hint: "F5" },
+      { id: "preview", label: "Basculer panneau Preview", hint: "" },
+      { id: "explorer", label: "Basculer Explorateur (fichiers)", hint: "Ctrl+B" },
+      { id: "split-diff", label: "Diff côte à côte / simple", hint: "diff" },
+      { id: "shortcuts", label: "Voir les raccourcis", hint: "Ctrl+Shift+/" },
       {
         id: "accept-all",
         label: "Accepter tout le projet",
         hint: pendingList.length > 1 ? `${pendingList.length} fichiers` : "—",
-        run: () => {
-          if (pendingList.length > 0) acceptAllPending();
-        },
       },
       {
         id: "accept",
         label: "Accepter le fichier courant",
         hint: pending ? "actif" : "—",
-        run: () => {
-          if (pending) acceptPending();
-        },
       },
-      {
-        id: "reject",
-        label: "Refuser le diff",
-        hint: "Esc",
-        run: () => {
-          if (pending) rejectPending();
-        },
-      },
-      {
-        id: "clear-term",
-        label: "Vider le Terminal",
-        hint: "clear",
-        run: () => {
-          setTermLines([
-            {
-              t: "Console Okapi — vidée. (simulation Preview)",
-              kind: "info",
-            },
-          ]);
-          setTerminalOpen(true);
-          setTermTab("terminal");
-        },
-      },
+      { id: "reject", label: "Refuser le diff", hint: "Esc" },
+      { id: "clear-term", label: "Vider le Terminal", hint: "clear" },
     ];
     if (onSaveCloud) {
       list.push({
         id: "save",
         label: "Sauvegarder cloud",
         hint: "Ctrl+S",
-        run: () => {
-          void (async () => {
-            const ok = await onSaveCloud?.();
-            if (ok) {
-              setDirtyIds(new Set());
-              logTerm("Sauvegarde cloud OK", "ok");
-            } else {
-              logTerm("Sauvegarde cloud échouée ou en cours", "err");
-            }
-          })();
-        },
       });
     }
     if (onNewProject) {
@@ -960,13 +896,10 @@ export function OkapiStudio({
         id: "new-project",
         label: "Nouveau projet",
         hint: "vider workspace",
-        run: () => onNewProject(),
       });
     }
     return list;
-    // acceptPending/rejectPending via closure at click time
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, pendingList.length, onSaveCloud, onNewProject, logTerm, html, title, openAiPanel, toggleStudioPanel]);
+  }, [pending, pendingList.length, onSaveCloud, onNewProject]);
 
   const cmdMatches = useMemo(() => {
     const q = cmdQuery.trim().toLowerCase();
@@ -1331,27 +1264,15 @@ export function OkapiStudio({
 
   useEffect(() => {
     if (!quickOpen) return;
-    setQuickQuery("");
-    setQuickIndex(0);
     const t = window.setTimeout(() => quickInputRef.current?.focus(), 40);
     return () => window.clearTimeout(t);
   }, [quickOpen]);
 
   useEffect(() => {
-    setQuickIndex(0);
-  }, [quickQuery]);
-
-  useEffect(() => {
     if (!cmdOpen) return;
-    setCmdQuery("");
-    setCmdIndex(0);
     const t = window.setTimeout(() => cmdInputRef.current?.focus(), 40);
     return () => window.clearTimeout(t);
   }, [cmdOpen]);
-
-  useEffect(() => {
-    setCmdIndex(0);
-  }, [cmdQuery]);
 
   async function copyAiMessage(text: string, key: string) {
     const value = text.trim();
@@ -1386,7 +1307,68 @@ export function OkapiStudio({
 
   function runStudioCommand(cmd: StudioCmd) {
     setCmdOpen(false);
-    cmd.run();
+    switch (cmd.id) {
+      case "agent":
+        openAiPanel();
+        window.setTimeout(() => aiInputRef.current?.focus(), 60);
+        break;
+      case "quick":
+        openQuickPalette();
+        break;
+      case "terminal":
+        toggleStudioPanel("terminal");
+        break;
+      case "dev-server":
+        debugBuild();
+        break;
+      case "preview":
+        toggleStudioPanel("preview");
+        break;
+      case "explorer":
+        toggleStudioPanel("explorer");
+        break;
+      case "split-diff":
+        setSplitDiff((v) => !v);
+        break;
+      case "shortcuts":
+        setHelpOpen(true);
+        break;
+      case "accept-all":
+        if (pendingList.length > 0) acceptAllPending();
+        break;
+      case "accept":
+        if (pending) acceptPending();
+        break;
+      case "reject":
+        if (pending) rejectPending();
+        break;
+      case "clear-term":
+        setTermLines([
+          {
+            t: "Console Okapi — vidée. (simulation Preview)",
+            kind: "info",
+          },
+        ]);
+        setTerminalOpen(true);
+        setTermTab("terminal");
+        break;
+      case "save":
+        void (async () => {
+          const ok = await onSaveCloud?.();
+          if (ok) {
+            setDirtyIds(new Set());
+            logTerm("Sauvegarde cloud OK", "ok");
+          } else {
+            logTerm("Sauvegarde cloud échouée ou en cours", "err");
+          }
+        })();
+        break;
+      case "new-project":
+        onNewProject?.();
+        break;
+      default:
+        break;
+    }
   }
 
   function openFile(id: StudioFileId) {
@@ -1492,6 +1474,7 @@ export function OkapiStudio({
     aiAbortRef.current = abort;
     const genId = ++aiGenRef.current;
     lastAiInstructionRef.current = instruction;
+    setLastAiInstruction(instruction);
     setAiCanRetry(false);
 
     const target =
@@ -2086,13 +2069,13 @@ export function OkapiStudio({
       // Ctrl+P — Quick Open (sans Shift)
       if (meta && !e.shiftKey && e.key.toLowerCase() === "p") {
         e.preventDefault();
-        setQuickOpen(true);
+        openQuickPalette();
         return;
       }
       // Ctrl+Shift+P — Command Palette
       if (meta && e.shiftKey && e.key.toLowerCase() === "p") {
         e.preventDefault();
-        setCmdOpen(true);
+        openCmdPalette();
         return;
       }
       // Ctrl+B — explorateur
@@ -2323,7 +2306,7 @@ export function OkapiStudio({
                 <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setQuickOpen(true)}
+                  onClick={() => openQuickPalette()}
                   className="rounded border border-white/10 px-1 py-0.5 font-mono text-[9px] text-[#5f766a] hover:text-[#d5e4db]"
                   title="Quick Open"
                 >
@@ -2472,7 +2455,7 @@ export function OkapiStudio({
                   })}
                   <button
                     type="button"
-                    onClick={() => setQuickOpen(true)}
+                    onClick={() => openQuickPalette()}
                     className="flex h-8 shrink-0 items-center px-2 text-[11px] text-[#5f766a] hover:text-[#d5e4db]"
                     title="Quick Open (Ctrl+P)"
                   >
@@ -2507,7 +2490,7 @@ export function OkapiStudio({
                 ) : !hasPendingHere ? (
                   <button
                     type="button"
-                    onClick={() => setQuickOpen(true)}
+                    onClick={() => openQuickPalette()}
                     className="hidden shrink-0 items-center gap-1.5 px-3 text-[10px] font-medium text-[#5f766a] hover:text-[#b7c9bf] sm:flex"
                     title="Quick Open"
                   >
@@ -3289,12 +3272,12 @@ export function OkapiStudio({
               {aiError ? (
                 <div className="flex flex-wrap items-center gap-2 border-l-2 border-red-400/50 py-1 pl-2">
                   <p className="text-[11px] text-red-300">{aiError}</p>
-                  {aiCanRetry && lastAiInstructionRef.current ? (
+                  {aiCanRetry && lastAiInstruction ? (
                     <button
                       type="button"
                       disabled={aiBusy}
                       onClick={() => {
-                        const again = lastAiInstructionRef.current;
+                        const again = lastAiInstruction;
                         if (!again) return;
                         void askStudioAi(undefined, { instruction: again });
                       }}
@@ -3305,12 +3288,12 @@ export function OkapiStudio({
                   ) : null}
                 </div>
               ) : null}
-              {!aiBusy && !aiError && aiCanRetry && lastAiInstructionRef.current ? (
+              {!aiBusy && !aiError && aiCanRetry && lastAiInstruction ? (
                 <div className="flex justify-end px-1">
                   <button
                     type="button"
                     onClick={() => {
-                      const again = lastAiInstructionRef.current;
+                      const again = lastAiInstruction;
                       if (!again) return;
                       void askStudioAi(undefined, { instruction: again });
                     }}
@@ -3416,7 +3399,7 @@ export function OkapiStudio({
           </button>
           <button
             type="button"
-            onClick={() => setCmdOpen(true)}
+            onClick={() => openCmdPalette()}
             className="shrink-0 rounded px-0.5 font-semibold hover:bg-white/10 hover:text-[#eef6f1]"
             title="Palette (Ctrl+Shift+P)"
           >
@@ -3482,7 +3465,10 @@ export function OkapiStudio({
               <input
                 ref={quickInputRef}
                 value={quickQuery}
-                onChange={(e) => setQuickQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuickQuery(e.target.value);
+                  setQuickIndex(0);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowDown") {
                     e.preventDefault();
@@ -3563,7 +3549,10 @@ export function OkapiStudio({
               <input
                 ref={cmdInputRef}
                 value={cmdQuery}
-                onChange={(e) => setCmdQuery(e.target.value)}
+                onChange={(e) => {
+                  setCmdQuery(e.target.value);
+                  setCmdIndex(0);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowDown") {
                     e.preventDefault();
@@ -3589,7 +3578,17 @@ export function OkapiStudio({
                 Ctrl+Shift+P
               </span>
             </div>
-            <div className="max-h-[50vh] overflow-y-auto py-1">
+            <div
+              className="max-h-[50vh] overflow-y-auto py-1"
+              onClick={(e) => {
+                const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(
+                  "[data-cmd-id]",
+                );
+                if (!btn) return;
+                const hit = cmdMatches.find((c) => c.id === btn.dataset.cmdId);
+                if (hit) runStudioCommand(hit);
+              }}
+            >
               {cmdMatches.length === 0 ? (
                 <p className="px-4 py-6 text-center text-sm text-[#5f766a]">
                   Aucune commande
@@ -3601,8 +3600,8 @@ export function OkapiStudio({
                     <button
                       key={cmd.id}
                       type="button"
+                      data-cmd-id={cmd.id}
                       onMouseEnter={() => setCmdIndex(i)}
-                      onClick={() => runStudioCommand(cmd)}
                       className={`flex w-full items-center gap-3 px-4 py-2.5 text-left ${
                         activeRow
                           ? "bg-[#1b4f3a]/55 text-white"

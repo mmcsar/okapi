@@ -45,6 +45,7 @@ export function AdminClientsDashboard() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    await Promise.resolve();
     setLoading(true);
     setSetupError(null);
     try {
@@ -69,7 +70,10 @@ export function AdminClientsDashboard() {
   }, []);
 
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const filtered = useMemo(() => {

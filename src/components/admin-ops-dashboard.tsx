@@ -68,6 +68,7 @@ export function AdminOpsDashboard() {
   const [subscriptions, setSubscriptions] = useState<SubRow[]>([]);
 
   const load = useCallback(async () => {
+    await Promise.resolve();
     setLoading(true);
     setError(null);
     try {
@@ -105,7 +106,10 @@ export function AdminOpsDashboard() {
   }, []);
 
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   async function setIdentity(

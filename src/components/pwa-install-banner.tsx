@@ -43,10 +43,10 @@ export function PwaInstallBanner({
   const [ready, setReady] = useState(false);
   const [visible, setVisible] = useState(false);
 
+  const canShow = Boolean(user) && !installed && !hidden && !wasDismissedRecently();
+
   useEffect(() => {
-    if (!user || installed || hidden || wasDismissedRecently()) {
-      setVisible(false);
-      setReady(false);
+    if (!canShow) {
       return;
     }
     const t = window.setTimeout(() => {
@@ -54,9 +54,9 @@ export function PwaInstallBanner({
       setVisible(true);
     }, SHOW_DELAY_MS);
     return () => window.clearTimeout(t);
-  }, [user, installed, hidden]);
+  }, [canShow]);
 
-  if (!user || installed || hidden || !ready || !visible) return null;
+  if (!canShow || !ready || !visible) return null;
 
   // Chrome/Edge : bouton natif. iOS / autres : aide courte.
   const showInstall = canPrompt;

@@ -27,18 +27,16 @@ function isIosSafari() {
 
 /** État PWA partagé : installée, prompt Chrome, ou aide iOS. */
 export function usePwaInstall() {
-  const [installed, setInstalled] = useState(false);
+  const [installed, setInstalled] = useState(isStandaloneDisplay);
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(
     null,
   );
-  const [iosHint, setIosHint] = useState(false);
+  const [iosHint, setIosHint] = useState(isIosSafari);
 
   useEffect(() => {
     if (isStandaloneDisplay()) {
-      setInstalled(true);
       return;
     }
-    setIosHint(isIosSafari());
 
     function onBip(e: Event) {
       e.preventDefault();

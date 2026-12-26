@@ -34,6 +34,9 @@ yarn-error.log*
 .env*
 !.env.example
 
+# comptes scolaires FUNZA en local
+.data/
+
 # local tooling
 .mcp.json
 .vercel

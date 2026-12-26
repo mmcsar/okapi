@@ -1,4 +1,5 @@
 import { friendlyConfigError } from "@/lib/llm-errors";
+import type { OkapiEngine } from "@/lib/okapi-engine";
 import { openAiConfigured } from "@/lib/openai";
 import { openRouterConfigured } from "@/lib/openrouter";
 
@@ -43,6 +44,29 @@ export function pickWithClaude(): LlmProvider | null {
     return "claude";
   }
   return pickLlmProvider();
+}
+
+/**
+ * Flash / Pro : même choix qu’avant (Claude si clé, sinon LLM_PROVIDER).
+ * GPT / Gemini : OpenRouter d’abord — sans toucher au défaut Flash/Pro.
+ */
+export function pickProviderForEngine(
+  engine: OkapiEngine,
+  opts?: { allowDirectGemini?: boolean },
+): LlmProvider | null {
+  if (engine === "gpt") {
+    if (openRouterConfigured()) return "openrouter";
+    if (openAiConfigured()) return "openai";
+    return pickWithClaude();
+  }
+  if (engine === "gemini") {
+    if (openRouterConfigured()) return "openrouter";
+    if (opts?.allowDirectGemini !== false && process.env.GEMINI_API_KEY?.trim()) {
+      return "gemini";
+    }
+    return pickWithClaude();
+  }
+  return pickWithClaude();
 }
 
 /** User-facing — never expose env var names or providers. */

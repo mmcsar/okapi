@@ -2,7 +2,11 @@
  * Accès LLM selon abonnement — gratuit = Flash, payant = Pro autorisé.
  */
 
-import { resolveEngine, type OkapiEngine } from "@/lib/okapi-engine";
+import {
+  engineRequiresPaid,
+  resolveEngine,
+  type OkapiEngine,
+} from "@/lib/okapi-engine";
 import { getUserFromAuthHeader } from "@/lib/supabase";
 
 export type LlmAccess = {
@@ -38,11 +42,12 @@ export async function resolveLlmAccess(request: Request): Promise<LlmAccess> {
   }
 }
 
-/** Gratuit / invité : toujours Flash. Payant : respecte le body. */
+/** Gratuit / invité : Pro → Flash. GPT et Gemini restent disponibles. */
 export function resolveEngineForPlan(
   raw: string | null | undefined,
   paid: boolean,
 ): OkapiEngine {
-  if (!paid) return "flash";
-  return resolveEngine(raw);
+  const engine = resolveEngine(raw);
+  if (!paid && engineRequiresPaid(engine)) return "flash";
+  return engine;
 }

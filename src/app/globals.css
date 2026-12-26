@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./funza-motion.css";
 
 :root {
   --okapi-ink: #14261c;
@@ -6,6 +7,9 @@
   --okapi-leaf: #2f6b4f;
   --okapi-amber: #e8892a;
   --okapi-amber-deep: #c86b14;
+  --okapi-gold: #f5c542;
+  --okapi-gold-soft: #ffe08a;
+  --okapi-gold-deep: #c8921a;
   --okapi-mahogany: #6b3a28;
   --okapi-mist: #f3f6f3;
   --okapi-glass: rgba(255, 255, 255, 0.78);
@@ -22,8 +26,12 @@
   --okapi-studio-border: rgba(232, 137, 42, 0.14);
   --okapi-studio-border-soft: rgba(255, 255, 255, 0.07);
   --okapi-studio-elevated: #15241d;
-  --background: #e7ece8;
+  --background: #07140f;
   --foreground: #14261c;
+  --pwa-safe-top: env(safe-area-inset-top, 0px);
+  --pwa-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --pwa-safe-left: env(safe-area-inset-left, 0px);
+  --pwa-safe-right: env(safe-area-inset-right, 0px);
 }
 
 @theme inline {
@@ -34,8 +42,17 @@
   --color-okapi-leaf: var(--okapi-leaf);
   --color-okapi-amber: var(--okapi-amber);
   --color-okapi-amber-deep: var(--okapi-amber-deep);
+  --color-okapi-gold: var(--okapi-gold);
+  --color-okapi-gold-soft: var(--okapi-gold-soft);
+  --color-okapi-gold-deep: var(--okapi-gold-deep);
   --color-okapi-mahogany: var(--okapi-mahogany);
   --color-okapi-mist: var(--okapi-mist);
+  --color-muted: #5b6575;
+  --color-brand: #0c7c8c;
+  --color-brand-deep: #085a66;
+  --color-brand-soft: #e6f5f7;
+  --color-line: #e6ebef;
+  --color-surface: #ffffff;
   --font-sans: var(--font-manrope);
   --font-display: var(--font-syne);
 }
@@ -55,11 +72,11 @@ body {
   margin: 0;
   color: var(--foreground);
   font-family: var(--font-manrope), system-ui, sans-serif;
-  background-color: #e7eef2;
+  background-color: #120c06;
   background-attachment: fixed;
 }
 
-/* Ligne tricolore et étoiles. Le fond reste bleu ciel, fixe. */
+/* Ligne tricolore RDC + étoiles d’or, très légères. */
 body::after {
   content: "";
   position: fixed;
@@ -73,31 +90,55 @@ body::after {
         #f7d118 33.34% 66.67%,
         #ce1021 66.67%
       )
-      top center / 100% 5px no-repeat,
-    url("data:image/svg+xml,%3Csvg width='88' height='88' viewBox='0 0 88 88' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23F7D118' fill-opacity='0.28'%3E%3Cpath d='M44 22l2.4 9.6h10.1l-8.2 6 3.1 9.6L44 41.2 32.6 47.2l3.1-9.6-8.2-6h10.1z'/%3E%3C/g%3E%3C/svg%3E");
+      top center / 100% 4px no-repeat,
+      url("data:image/svg+xml,%3Csvg width='120' height='120' viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23F5C542' fill-opacity='0.14'%3E%3Cpath d='M60 18l1.8 7.2h7.6l-6.2 4.5 2.4 7.2L60 32.4 54.4 37l2.4-7.2-6.2-4.5h7.6z'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+.okapi-cinema-poster {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 52% 46%;
+  filter: saturate(1.12) contrast(1.08) brightness(0.78);
 }
 
 .okapi-flag-wash {
   position: fixed;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   pointer-events: none;
-  background: rgba(0, 127, 255, 0.46);
+  background:
+    radial-gradient(70% 55% at 72% 18%, rgba(245, 197, 66, 0.34), transparent 52%),
+    linear-gradient(180deg, rgba(18, 12, 6, 0.18) 0%, rgba(7, 20, 15, 0.28) 48%, rgba(7, 14, 10, 0.62) 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .okapi-3d-orb,
-  .okapi-3d-plane {
+  .okapi-3d-plane,
+  .okapi-3d-ray,
+  .okapi-3d-mist {
     animation: none !important;
   }
 
   .app-shell {
     transform: none;
   }
+
+  .app-shell::after,
+  .okapi-gold-button,
+  .okapi-gold-button:hover,
+  .okapi-starter:hover {
+    animation: none;
+    transform: none;
+  }
 }
 
 ::selection {
-  background: rgba(232, 137, 42, 0.28);
+  background: rgba(245, 197, 66, 0.35);
 }
 
 @keyframes orb-breathe {
@@ -183,21 +224,21 @@ body::after {
 .okapi-nav-shell {
   overflow: hidden;
   background:
-    radial-gradient(120% 70% at 0% 0%, rgba(27, 79, 58, 0.1), transparent 46%),
-    radial-gradient(90% 60% at 100% 100%, rgba(232, 137, 42, 0.16), transparent 52%),
+    radial-gradient(120% 70% at 0% 0%, rgba(245, 197, 66, 0.18), transparent 46%),
+    radial-gradient(90% 60% at 100% 100%, rgba(27, 79, 58, 0.12), transparent 52%),
     linear-gradient(
       168deg,
-      rgba(255, 252, 247, 0.97) 0%,
-      rgba(255, 246, 224, 0.94) 52%,
-      rgba(255, 236, 196, 0.9) 100%
+      rgba(255, 252, 244, 0.98) 0%,
+      rgba(255, 244, 214, 0.96) 52%,
+      rgba(245, 227, 176, 0.92) 100%
     );
-  border: 1px solid rgba(27, 79, 58, 0.12);
+  border: 1px solid rgba(245, 197, 66, 0.28);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.92) inset,
-    0 -10px 24px rgba(232, 137, 42, 0.06) inset,
-    0 18px 40px rgba(20, 38, 28, 0.1),
-    0 4px 12px rgba(27, 79, 58, 0.06);
-  backdrop-filter: blur(20px);
+    0 -10px 24px rgba(245, 197, 66, 0.1) inset,
+    0 24px 50px rgba(0, 0, 0, 0.28),
+    0 4px 12px rgba(7, 20, 15, 0.18);
+  backdrop-filter: blur(22px);
 }
 
 .okapi-nav-shell::before {
@@ -213,11 +254,21 @@ body::after {
 
 .okapi-nav-shell--compact {
   background:
-    radial-gradient(100% 50% at 0% 0%, rgba(27, 79, 58, 0.12), transparent 50%),
+    radial-gradient(100% 50% at 0% 0%, rgba(245, 197, 66, 0.16), transparent 50%),
     linear-gradient(180deg, rgba(255, 252, 247, 0.98) 0%, rgba(255, 236, 196, 0.92) 100%);
+  border-color: rgba(245, 197, 66, 0.28);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.85) inset,
-    4px 0 24px rgba(27, 79, 58, 0.08);
+    4px 0 24px rgba(7, 20, 15, 0.18);
+}
+
+.okapi-nav-section {
+  padding: 0 0.7rem 0.4rem;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--okapi-gold-deep);
 }
 
 .okapi-nav-item {
@@ -231,18 +282,61 @@ body::after {
     transform 0.18s ease;
 }
 
+.okapi-nav-icon {
+  display: inline-flex;
+  height: 1.7rem;
+  width: 1.7rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.55rem;
+  background: rgba(255, 252, 247, 0.72);
+  border: 1px solid rgba(245, 197, 66, 0.22);
+  color: var(--okapi-forest);
+}
+
+.okapi-nav-item--active .okapi-nav-icon {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 244, 214, 0.28);
+  color: #ffe08a;
+}
+
+.okapi-nav-hint {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 0.15rem 0.45rem;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(255, 248, 228, 0.9);
+  color: var(--okapi-gold-deep);
+  border: 1px solid rgba(245, 197, 66, 0.28);
+}
+
+.okapi-nav-item--active .okapi-nav-hint {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffe08a;
+  border-color: rgba(255, 244, 214, 0.28);
+}
+
 .okapi-nav-item:not(.okapi-nav-item--active):hover {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 244, 214, 0.55));
-  border-color: rgba(27, 79, 58, 0.12);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(255, 244, 214, 0.62));
+  border-color: rgba(245, 197, 66, 0.28);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.9) inset,
-    0 4px 10px rgba(27, 79, 58, 0.08);
+    0 6px 14px rgba(245, 197, 66, 0.1);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .okapi-nav-item:not(.okapi-nav-item--active):hover {
     transform: translateY(-1px);
   }
+}
+
+.okapi-nav-item--funza:not(.okapi-nav-item--active) {
+  background: linear-gradient(180deg, rgba(255, 250, 232, 0.7), rgba(255, 236, 196, 0.42));
+  border-color: rgba(245, 197, 66, 0.22);
 }
 
 .okapi-nav-item--active {
@@ -253,26 +347,22 @@ body::after {
     #143d2c 100%
   );
   color: #fff;
-  border-color: rgba(255, 255, 255, 0.14);
+  border-color: rgba(245, 197, 66, 0.35);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.22) inset,
     0 -8px 16px rgba(8, 28, 18, 0.28) inset,
-    0 8px 16px rgba(20, 38, 28, 0.2),
-    0 2px 4px rgba(20, 38, 28, 0.12);
+    0 0 0 1px rgba(245, 197, 66, 0.18),
+    0 10px 20px rgba(20, 38, 28, 0.22);
 }
 
 .okapi-nav-new {
-  background: linear-gradient(
-    145deg,
-    #f0a04a 0%,
-    var(--okapi-amber) 45%,
-    var(--okapi-amber-deep) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #14261c;
+  background: linear-gradient(135deg, #ffe08a, #f5c542 55%, #d9a22b);
+  border: 1px solid rgba(255, 244, 214, 0.55);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.35) inset,
-    0 -6px 12px rgba(107, 58, 40, 0.18) inset,
-    0 10px 18px rgba(200, 107, 20, 0.28),
+    0 1px 0 rgba(255, 255, 255, 0.55) inset,
+    0 -6px 12px rgba(107, 58, 40, 0.12) inset,
+    0 10px 30px rgba(245, 197, 66, 0.32),
     0 2px 4px rgba(20, 38, 28, 0.1);
   transition: filter 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
@@ -332,12 +422,38 @@ body::after {
 .okapi-nav-user {
   background: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.72) 0%,
-    rgba(255, 236, 196, 0.62) 100%
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(255, 244, 214, 0.78) 100%
   );
+  border: 1px solid rgba(245, 197, 66, 0.38);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.85) inset,
-    0 6px 14px rgba(27, 79, 58, 0.06);
+    0 1px 0 rgba(255, 255, 255, 0.92) inset,
+    0 12px 28px rgba(7, 20, 15, 0.1);
+}
+
+.okapi-nav-avatar {
+  display: flex;
+  height: 2.35rem;
+  width: 2.35rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: linear-gradient(145deg, #2a6b4f, #143d2c);
+  color: #ffe08a;
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: 1rem;
+  font-style: italic;
+  font-weight: 500;
+  box-shadow:
+    0 0 0 2px rgba(245, 197, 66, 0.55),
+    0 8px 16px rgba(7, 20, 15, 0.18);
+}
+
+.okapi-nav-brand-mark {
+  box-shadow:
+    0 0 0 2px rgba(245, 197, 66, 0.42),
+    0 10px 22px rgba(7, 20, 15, 0.16);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -353,41 +469,41 @@ body::after {
 }
 
 .okapi-composer-shell {
-  border-radius: 1.15rem;
-  border: 1px solid rgba(0, 90, 180, 0.14);
+  border-radius: 1.75rem;
+  border: 1px solid rgba(245, 197, 66, 0.38);
   background: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(232, 244, 255, 0.9) 100%
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(255, 248, 228, 0.94) 100%
   );
-  padding: 0.7rem;
+  padding: 1rem 1.05rem 0.9rem;
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.9) inset,
-    0 14px 32px rgba(0, 70, 160, 0.1),
-    0 4px 10px rgba(0, 50, 120, 0.05);
+    0 1px 0 rgba(255, 255, 255, 0.95) inset,
+    0 22px 50px rgba(7, 20, 15, 0.16),
+    0 8px 20px rgba(245, 197, 66, 0.12);
   transition: box-shadow 0.25s ease, border-color 0.25s ease;
 }
 
 .okapi-composer-shell:focus-within {
-  border-color: rgba(27, 79, 58, 0.28);
+  border-color: rgba(245, 197, 66, 0.55);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.95) inset,
-    0 0 0 3px rgba(27, 79, 58, 0.1),
-    0 18px 36px rgba(20, 38, 28, 0.12);
+    0 0 0 3px rgba(245, 197, 66, 0.16),
+    0 18px 36px rgba(20, 38, 28, 0.1);
 }
 
 .okapi-send-3d {
   position: relative;
   overflow: hidden;
   border-radius: 0.75rem;
-  background: linear-gradient(145deg, #f0a04a 0%, var(--okapi-amber) 45%, var(--okapi-amber-deep) 100%);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(135deg, #ffe08a, #f5c542 55%, #d9a22b);
+  color: #14261c;
+  border: 1px solid rgba(255, 244, 214, 0.55);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.35) inset,
-    0 -6px 12px rgba(107, 58, 40, 0.2) inset,
-    0 8px 16px rgba(200, 107, 20, 0.28),
-    0 2px 4px rgba(20, 38, 28, 0.12);
+    0 1px 0 rgba(255, 255, 255, 0.55) inset,
+    0 -6px 12px rgba(107, 58, 40, 0.12) inset,
+    0 8px 18px rgba(245, 197, 66, 0.32),
+    0 2px 4px rgba(20, 38, 28, 0.1);
   transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
   animation: okapi-send-breathe 2.8s ease-in-out infinite;
 }
@@ -495,9 +611,9 @@ body::after {
 .okapi-chat-actions button {
   border-radius: 999px;
   border: 1px solid rgba(20, 38, 28, 0.08);
-  background: rgba(255, 255, 255, 0.7);
-  padding: 0.2rem 0.65rem;
-  font-size: 10px;
+  background: rgba(255, 255, 255, 0.78);
+  padding: 0.28rem 0.75rem;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.01em;
   color: var(--okapi-forest);
@@ -562,18 +678,45 @@ body::after {
 }
 
 .app-shell {
+  position: relative;
+  isolation: isolate;
   background: linear-gradient(
     165deg,
-    rgba(232, 244, 255, 0.78) 0%,
-    rgba(176, 216, 255, 0.58) 100%
+    rgba(255, 252, 247, 0.62) 0%,
+    rgba(255, 244, 220, 0.46) 42%,
+    rgba(232, 244, 236, 0.38) 100%
   );
-  border: 1px solid rgba(0, 90, 180, 0.14);
-  backdrop-filter: blur(20px);
+  border: 1px solid rgba(245, 197, 66, 0.32);
+  backdrop-filter: blur(22px) saturate(1.2);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.7) inset,
-    0 18px 40px rgba(0, 70, 160, 0.1),
-    0 4px 12px rgba(0, 50, 120, 0.05);
+    0 1px 0 rgba(255, 255, 255, 0.78) inset,
+    0 0 0 1px rgba(255, 255, 255, 0.18) inset,
+    0 30px 70px rgba(0, 0, 0, 0.28),
+    0 8px 24px rgba(7, 20, 15, 0.16);
   /* pas de transform 3D ici : ça capturait les clics du menu latéral */
+}
+
+.app-shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 34%,
+    rgba(255, 255, 255, 0.04) 42%,
+    rgba(255, 244, 214, 0.18) 50%,
+    rgba(255, 255, 255, 0.04) 58%,
+    transparent 66%
+  );
+  background-size: 240% 100%;
+  animation: okapi-mirror-sheen 8s ease-in-out 1.2s infinite;
+}
+
+.app-shell > * {
+  position: relative;
+  z-index: 1;
 }
 
 /* --- Bulles chat en relief 3D --- */
@@ -614,6 +757,8 @@ body::after {
 }
 
 .okapi-chat-bubble--assistant {
+  font-size: 1.0625rem;
+  line-height: 1.7;
   background: linear-gradient(
     165deg,
     #ffffff 0%,
@@ -681,19 +826,20 @@ body::after {
 }
 
 .okapi-3d-orb--a {
-  top: 8%;
-  right: 6%;
+  top: 4%;
+  right: 4%;
   width: min(42vw, 320px);
   height: min(42vw, 320px);
+  opacity: 0.55;
   background: radial-gradient(
     circle at 32% 28%,
-    rgba(255, 236, 210, 0.75) 0%,
-    rgba(232, 137, 42, 0.45) 28%,
-    rgba(200, 107, 20, 0.18) 55%,
+    rgba(255, 244, 210, 0.85) 0%,
+    rgba(245, 197, 66, 0.5) 28%,
+    rgba(200, 146, 26, 0.18) 55%,
     transparent 72%
   );
   box-shadow:
-    0 40px 80px rgba(200, 107, 20, 0.18),
+    0 40px 90px rgba(245, 197, 66, 0.28),
     inset -18px -24px 40px rgba(107, 58, 40, 0.12);
   animation: okapi-3d-float-a 14s ease-in-out infinite;
 }
@@ -717,6 +863,7 @@ body::after {
 }
 
 .okapi-3d-orb--c {
+  display: none;
   top: 42%;
   left: 42%;
   width: min(28vw, 200px);
@@ -733,6 +880,24 @@ body::after {
   animation: okapi-3d-float-c 11s ease-in-out infinite;
 }
 
+.okapi-3d-orb--gold {
+  top: 12%;
+  left: 14%;
+  width: min(42vw, 300px);
+  height: min(42vw, 300px);
+  background: radial-gradient(
+    circle at 34% 30%,
+    rgba(255, 252, 230, 0.9) 0%,
+    rgba(245, 197, 66, 0.5) 32%,
+    rgba(200, 146, 26, 0.16) 58%,
+    transparent 74%
+  );
+  box-shadow:
+    0 50px 100px rgba(245, 197, 66, 0.32),
+    inset -16px -22px 36px rgba(107, 58, 40, 0.08);
+  animation: okapi-3d-float-gold 16s ease-in-out infinite;
+}
+
 .okapi-3d-plane {
   position: absolute;
   left: 50%;
@@ -743,7 +908,8 @@ body::after {
   border-radius: 50%;
   background: radial-gradient(
     ellipse at center,
-    rgba(27, 79, 58, 0.1) 0%,
+    rgba(245, 197, 66, 0.16) 0%,
+    rgba(27, 79, 58, 0.08) 42%,
     transparent 68%
   );
   animation: okapi-3d-plane 16s ease-in-out infinite;
@@ -790,6 +956,181 @@ body::after {
   50% {
     opacity: 0.85;
     transform: translate(-48%, -42%) rotateX(64deg) rotateZ(-4deg) scale(1.04);
+  }
+}
+
+@keyframes okapi-3d-float-gold {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 50px) scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: translate3d(22px, 28px, 90px) scale(1.08);
+    opacity: 1;
+  }
+}
+
+.okapi-cinema-vignette,
+.okapi-cinema-grain {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+.okapi-cinema-vignette {
+  background:
+    linear-gradient(90deg, rgba(12, 8, 4, 0.42) 0%, transparent 22%, transparent 78%, rgba(12, 8, 4, 0.38) 100%),
+    radial-gradient(ellipse at 70% 12%, rgba(245, 197, 66, 0.22), transparent 38%),
+    radial-gradient(ellipse at 50% 100%, rgba(0, 0, 0, 0.5), transparent 58%),
+    radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(8, 6, 3, 0.45) 100%);
+}
+
+.okapi-cinema-grain {
+  z-index: 1;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+}
+
+.okapi-3d-ray {
+  position: absolute;
+  top: -10%;
+  right: 8%;
+  width: min(48vw, 420px);
+  height: 130%;
+  background: linear-gradient(
+    118deg,
+    transparent 0%,
+    rgba(255, 236, 170, 0.07) 32%,
+    rgba(245, 197, 66, 0.16) 48%,
+    rgba(255, 236, 170, 0.05) 62%,
+    transparent 78%
+  );
+  filter: blur(18px);
+  animation: okapi-ray 18s ease-in-out infinite;
+  transform: rotate(12deg);
+}
+
+.okapi-3d-mist {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -8%;
+  height: 42%;
+  background: radial-gradient(
+    ellipse at 50% 80%,
+    rgba(245, 197, 66, 0.12) 0%,
+    rgba(18, 12, 6, 0.35) 55%,
+    transparent 78%
+  );
+  filter: blur(22px);
+  animation: okapi-mist 14s ease-in-out infinite;
+}
+
+@keyframes okapi-ray {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: rotate(12deg) translateX(0);
+  }
+  50% {
+    opacity: 0.95;
+    transform: rotate(14deg) translateX(-18px);
+  }
+}
+
+@keyframes okapi-mist {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-10px);
+  }
+}
+
+.okapi-gold-text {
+  background: linear-gradient(100deg, #ffe7a3 0%, #f5c542 45%, #c8921a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-right: 0.06em;
+  filter: drop-shadow(0 6px 16px rgba(200, 146, 26, 0.22));
+}
+
+.okapi-gold-button {
+  color: #14261c;
+  background: linear-gradient(135deg, #ffe08a, #f5c542 55%, #d9a22b);
+  box-shadow:
+    0 10px 30px rgba(245, 197, 66, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.okapi-gold-button:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 14px 36px rgba(245, 197, 66, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.okapi-topbar {
+  border-bottom: 1px solid rgba(245, 197, 66, 0.2);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 252, 247, 0.62) 0%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+}
+
+.okapi-hero {
+  text-align: center;
+}
+
+.okapi-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 197, 66, 0.4);
+  background: rgba(255, 248, 228, 0.72);
+  padding: 0.35rem 0.85rem;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--okapi-gold-deep);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+}
+
+.okapi-starter {
+  border-radius: 999px;
+  border: 1px solid rgba(245, 197, 66, 0.38);
+  background: rgba(255, 252, 247, 0.92);
+  padding: 0.55rem 0.95rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  color: var(--okapi-ink);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 6px 14px rgba(20, 38, 28, 0.06);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.okapi-starter:hover {
+  transform: translateY(-1px);
+  border-color: rgba(245, 197, 66, 0.55);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 10px 20px rgba(245, 197, 66, 0.16);
+}
+
+@keyframes okapi-mirror-sheen {
+  0% {
+    background-position: 130% 0;
+  }
+  35%,
+  100% {
+    background-position: -30% 0;
   }
 }
 

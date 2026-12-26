@@ -31,6 +31,7 @@ export function ScheduledTasksPanel({
   const [topicDraft, setTopicDraft] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
+    await Promise.resolve();
     if (!user) {
       setTasks([]);
       setTemplates(AUTOMATION_TEMPLATES);
@@ -67,7 +68,10 @@ export function ScheduledTasksPanel({
   }, [user, authFetch]);
 
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   function taskFor(templateId: string) {

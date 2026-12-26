@@ -17,7 +17,9 @@ export function useOkapiPublicBridge(
   slug: string | null | undefined,
 ) {
   const slugRef = useRef(slug);
-  slugRef.current = slug;
+  useEffect(() => {
+    slugRef.current = slug;
+  }, [slug]);
 
   useEffect(() => {
     async function handle(ev: MessageEvent) {

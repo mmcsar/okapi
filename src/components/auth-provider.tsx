@@ -169,7 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return fetch(input, { ...init, headers });
     },
-    [session?.access_token],
+    [session],
   );
 
   const displayName = useMemo(() => {

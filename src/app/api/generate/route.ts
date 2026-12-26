@@ -6,7 +6,7 @@ import {
   isRetryableLlm,
 } from "@/lib/llm-errors";
 import { claudeComplete } from "@/lib/anthropic";
-import { missingLlmMessage, pickWithClaude } from "@/lib/llm-provider";
+import { missingLlmMessage, pickProviderForEngine, pickWithClaude } from "@/lib/llm-provider";
 import {
   resolveEngineForPlan,
   resolveLlmAccess,
@@ -77,7 +77,7 @@ function buildSystemHtml(
 - Still ONE HTML file. Prefer depth over decorative fluff.`
       : `SCALE: One finished single-file product. Include every screen asked, with real sample content. Do not stop at a hero.`;
 
-  return `You are Okapi (MMC SARL AI platform) HTML engine — engine=${engine}.
+  return `You are Okapi Super (MMC SARL AI platform) HTML engine — engine=${engine}. Reason through the product, then generate finished UI.
 Generate ONE complete web app as a single HTML file ONLY when asked.
 ${agentBlock}
 Rules:
@@ -216,7 +216,7 @@ type Body = {
   mode?: string;
   /** Debug / bugfix pass */
   debug?: boolean;
-  /** "flash" | "pro" */
+  /** "flash" | "pro" | "gpt" | "gemini" */
   engine?: string;
 };
 
@@ -353,7 +353,7 @@ async function generateWithFallback(
   maxTokens = 8192,
   engine: OkapiEngine = "flash",
 ) {
-  const provider = preferProvider();
+  const provider = pickProviderForEngine(engine, { allowDirectGemini: true }) ?? preferProvider();
   if (!provider) {
     throw new Error(missingLlmMessage());
   }

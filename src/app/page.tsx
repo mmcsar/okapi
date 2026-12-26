@@ -10,14 +10,18 @@ import { ScheduledTasksPanel } from "@/components/scheduled-tasks-panel";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import { VisitPing } from "@/components/visit-ping";
 import { SettingsPanel } from "@/components/settings-panel";
+import { FunzaPanel } from "@/components/funza-panel";
+import { DashboardPanel } from "@/components/dashboard-panel";
 import { Sidebar } from "@/components/sidebar";
 import type { OkapiProject } from "@/lib/supabase";
 
 type NavId =
   | "home"
+  | "dashboard"
   | "studio"
   | "projects"
   | "automations"
+  | "funza"
   | "settings"
   | "login"
   | "billing";
@@ -25,6 +29,7 @@ type NavId =
 function parseHash(): NavId {
   if (typeof window === "undefined") return "home";
   const raw = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+  if (raw === "dashboard" || raw === "tableau" || raw === "vue") return "dashboard";
   if (raw === "studio" || raw === "dev") return "studio";
   if (raw === "projects" || raw === "projets") return "projects";
   if (
@@ -41,16 +46,27 @@ function parseHash(): NavId {
   if (raw === "billing" || raw === "abonnement" || raw === "pay")
     return "billing";
   if (raw === "login" || raw === "connexion") return "login";
+  if (
+    raw === "funza" ||
+    raw === "ecole" ||
+    raw === "école" ||
+    raw === "education" ||
+    raw === "éducation"
+  ) {
+    return "funza";
+  }
   return "home";
 }
 
 function hashFor(id: NavId) {
+  if (id === "dashboard") return "#dashboard";
   if (id === "studio") return "#studio";
   if (id === "projects") return "#projects";
   if (id === "automations") return "#automations";
   if (id === "settings") return "#settings";
   if (id === "billing") return "#billing";
   if (id === "login") return "#login";
+  if (id === "funza") return "#funza";
   return "#home";
 }
 
@@ -98,13 +114,12 @@ function HomeApp() {
         setNav("login");
         return;
       }
-      if (
-        id === "dashboard" ||
-        id === "build" ||
-        id === "home" ||
-        id === "agents" ||
-        id === "website"
-      ) {
+      if (id === "dashboard" || id === "tableau") {
+        setOpenInStudio(false);
+        setNav("dashboard");
+        return;
+      }
+      if (id === "build" || id === "home" || id === "agents" || id === "website") {
         // Keep openProject so Agent Preview survives Studio ↔ Accueil.
         // Clear only via startNewProject (+ Nouveau).
         setOpenInStudio(false);
@@ -138,6 +153,16 @@ function HomeApp() {
         setNav("billing");
         return;
       }
+      if (
+        id === "funza" ||
+        id === "ecole" ||
+        id === "école" ||
+        id === "education" ||
+        id === "éducation"
+      ) {
+        setNav("funza");
+        return;
+      }
       setNav("home");
     },
     [setNav, signOut],
@@ -163,7 +188,7 @@ function HomeApp() {
   if (!ready) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-2 px-6 text-center">
-        <p className="text-sm font-medium text-okapi-ink/55">Chargement Okapi…</p>
+        <p className="text-sm font-medium text-[#f5c542]">Chargement Okapi…</p>
       </div>
     );
   }
@@ -171,9 +196,11 @@ function HomeApp() {
   const sidebarActive =
     activeNav === "projects" ||
     activeNav === "automations" ||
+    activeNav === "funza" ||
     activeNav === "settings" ||
     activeNav === "billing" ||
-    activeNav === "studio"
+    activeNav === "studio" ||
+    activeNav === "dashboard"
       ? activeNav
       : "home";
 
@@ -186,7 +213,7 @@ function HomeApp() {
       className={`relative z-10 flex min-h-screen w-full flex-col md:flex-row ${
         studioLayout
           ? "h-dvh max-h-dvh gap-0 overflow-hidden p-0"
-          : "gap-3 p-3 md:gap-2 md:p-4"
+          : "gap-3 p-3 md:gap-3 md:p-5"
       }`}
     >
       <VisitPing path={activeNav} token={accessToken} />
@@ -209,9 +236,20 @@ function HomeApp() {
           <button
             type="button"
             onClick={startNewProject}
-            className="rounded-xl bg-okapi-amber px-3 py-2 text-xs font-semibold text-white"
+            className="okapi-gold-button rounded-xl px-3 py-2 text-xs font-semibold"
           >
             + Nouveau
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("dashboard")}
+            className={`rounded-xl px-3 py-2 text-xs font-semibold ${
+              activeNav === "dashboard"
+                ? "bg-okapi-forest text-white"
+                : "border border-[var(--okapi-stroke)] bg-white/80 text-okapi-ink/70"
+            }`}
+          >
+            Tableau
           </button>
           <button
             type="button"
@@ -233,6 +271,17 @@ function HomeApp() {
           </button>
           <button
             type="button"
+            onClick={() => navigate("funza")}
+            className={`rounded-xl px-3 py-2 text-xs font-semibold ${
+              activeNav === "funza"
+                ? "bg-okapi-forest text-white"
+                : "border border-[var(--okapi-stroke)] bg-white/80 text-okapi-ink/70"
+            }`}
+          >
+            FUNZA
+          </button>
+          <button
+            type="button"
             onClick={() => navigate("settings")}
             className={`rounded-xl px-3 py-2 text-xs font-semibold ${
               activeNav === "settings"
@@ -245,7 +294,14 @@ function HomeApp() {
         </div>
         ) : null}
 
-        {activeNav === "settings" ? (
+        {activeNav === "dashboard" ? (
+          <DashboardPanel
+            onNavigate={navigate}
+            onOpenProject={handleOpenProject}
+          />
+        ) : activeNav === "funza" ? (
+          <FunzaPanel onBack={() => navigate("home")} />
+        ) : activeNav === "settings" ? (
           <SettingsPanel
             onBack={() => navigate("home")}
             onOpenBilling={() => navigate("billing")}
@@ -291,7 +347,8 @@ function HomeApp() {
           studioLayout ||
           activeNav === "settings" ||
           activeNav === "login" ||
-          activeNav === "billing"
+          activeNav === "billing" ||
+          activeNav === "funza"
         }
       />
     </div>

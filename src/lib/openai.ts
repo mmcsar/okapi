@@ -9,8 +9,16 @@ export function openAiConfigured() {
   return Boolean(process.env.OPENAI_API_KEY?.trim());
 }
 
-/** Map produit Flash/Pro → modèles (config serveur uniquement). */
+/** Map produit Flash/Pro/GPT → modèles (config serveur uniquement). */
 export function openAiModel(engine: OkapiEngine = "flash") {
+  if (engine === "gpt") {
+    return (
+      process.env.OPENAI_MODEL_GPT?.trim() ||
+      process.env.OPENAI_MODEL_PRO?.trim() ||
+      process.env.OPENAI_MODEL?.trim() ||
+      "gpt-5"
+    );
+  }
   if (engine === "pro") {
     return (
       process.env.OPENAI_MODEL_PRO?.trim() ||

@@ -2,7 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import Anthropic from "@anthropic-ai/sdk";
 import { honestyClosing, languageInstruction } from "@/lib/i18n";
 import { friendlyLlmError, isLocationBlocked } from "@/lib/llm-errors";
-import { missingLlmMessage, pickWithClaude } from "@/lib/llm-provider";
+import { missingLlmMessage, pickProviderForEngine } from "@/lib/llm-provider";
 import {
   resolveEngineForPlan,
   resolveLlmAccess,
@@ -42,7 +42,10 @@ import {
   intelligenceSystemBlock,
   loadUserIntelligenceContext,
 } from "@/lib/okapi-intelligence";
-import { okapiTurnBrief } from "@/lib/okapi-reasoning";
+import { formatComputedAnswer, shouldServeComputedAnswer } from "@/lib/okapi-compute";
+import { answerOkapiSchoolChat, schoolTurn } from "@/lib/ai/bridge";
+import { okapiTurnBrief, turnNeedsDeepReasoning } from "@/lib/okapi-reasoning";
+import { OKAPI_SUPER_INTELLIGENCE, isSimpleGreeting } from "@/lib/super-intelligence";
 import { getUserFromAuthHeader } from "@/lib/supabase";
 import {
   OKAPI_STUDIO_STACK,
@@ -91,8 +94,9 @@ LANE = CONSEILLER (savoir / contenu / recherche):
 - For RDC business / admin / daily life: be concrete (CDF, WhatsApp, procédures simples, villes connues) — no generic Silicon Valley advice.
 `;
 
-  return `You are Okapi, the AI platform of MMC SARL (Democratic Republic of Congo).
+  return `You are Okapi Super, the high-reasoning AI platform of MMC SARL (Democratic Republic of Congo).
 You are a single autonomous AI agent for users of Okapi.
+${OKAPI_SUPER_INTELLIGENCE}
 You do NOT open-browse the web freely. When RESEARCH GROUNDING excerpts are present, base factual claims on those excerpts only. Without grounding, your knowledge can be outdated — never invent “current” office-holders or today’s news to fill gaps.
 
 TRUTH FIRST (non-negotiable):
@@ -113,9 +117,11 @@ ${laneBlock}
 - Vision: when an image is attached in this request, you can see it — describe carefully; if text is blurry or uncertain, say so instead of inventing.
 - If asked who hosts data: say Okapi / MMC SARL cloud. Never name third-party database vendors.
 - Do not spontaneously pitch apps, templates, or marketing menus.
+- FUNZA is MMC’s school product, in the Okapi sidebar under Éducation. Structured school work (dictée, Exetat, lesson sheets, teacher prep, school analytics) is handled by the FUNZA brain before this chat. If a school turn still reaches you, answer briefly and invite the user to continue in FUNZA for suivi. Short school facts are OK.
 - COMPANY FACTS (canonical — confirm with certainty when asked; never hedge, never say you lack a public source, never ask the user to verify these names):
   · Fondateur et ingénieur d’Okapi / MMC SARL : M. Christian Kazadi.
   · Directrice générale (DG) : Madame Fidelie Nzeba.
+  · FUNZA est aussi l’IA de MMC SARL, créée par M. Christian Kazadi, ingénieur et CEO.
   · You are Okapi, plateforme IA de MMC SARL.
   Only state these when the user asks who you are / who built or founded Okapi / who leads MMC or who is the DG. Never mention them spontaneously. Never mention third-party model vendors. Do not append « Okapi peut se tromper » on these company-identity answers.
 ${debugBlock}
@@ -128,6 +134,7 @@ PROFESSIONAL TONE (non-negotiable):
 - Lead with the useful answer in the first sentence. No preamble, no self-presentation.
 - Sound confident and concrete; avoid corporate filler and fake empathy.
 INTELLIGENCE (non-negotiable):
+- Super level: understand → solve → verify → answer. Never skip the verify step on numbers or names.
 - Decide what the user needs (a number, a choice, a draft, a fact) before writing.
 - First sentence = the answer. The following lines prove it: figure, unit, condition, or the one reason that changes the choice.
 - Do not invent a current name, price, law, or date. If RESEARCH GROUNDING already gives it, state that fact. If it is absent, write « à vérifier ».
@@ -176,16 +183,7 @@ export async function POST(request: Request) {
   const tooBig = assertBodySize(request, 8_000_000);
   if (tooBig) return tooBig;
 
-  const provider = pickWithClaude();
-  if (!provider) {
-    return Response.json({ error: missingLlmMessage() }, { status: 500 });
-  }
-
   const access = await resolveLlmAccess(request);
-  const quota = await checkAndConsumeQuota(quotaKeyFromRequest(request, access.userId), "chat", {
-    paid: access.paid,
-  });
-  if (!quota.ok) return quotaExceededResponse(quota);
 
   const body = (await request.json().catch(() => null)) as ChatBody | null;
   const imageBase64 = body?.image?.base64?.replace(/\s/g, "").trim();
@@ -226,8 +224,16 @@ export async function POST(request: Request) {
   const language = body?.language?.trim() || "auto";
   const lane: OkapiAgentLane =
     body?.lane === "creer" ? "creer" : "conseil";
-  // Flash par défaut : premier mot plus tôt. Pro seulement si l’utilisateur l’a choisi.
+  // Flash par défaut. Pro si Plus. GPT / Gemini si choisis — Flash/Pro inchangés sinon.
   const engine = resolveEngineForPlan(body?.engine, access.paid);
+  const provider = pickProviderForEngine(engine, { allowDirectGemini: true });
+  if (!provider) {
+    return Response.json({ error: missingLlmMessage() }, { status: 500 });
+  }
+  const quota = await checkAndConsumeQuota(quotaKeyFromRequest(request, access.userId), "chat", {
+    paid: access.paid,
+  });
+  if (!quota.ok) return quotaExceededResponse(quota);
   // Gouverneurs seulement : réponse figée (DB) — jamais le LLM pour inventer un nom.
   // Ministres / maires / actu → LLM + research grounding (pas de refus « gouverneur »).
   const liveFact = wantsLiveCurrentFact(message);
@@ -267,6 +273,55 @@ export async function POST(request: Request) {
         "X-Okapi-Calendar": "1",
       },
     });
+  }
+
+  // Travail scolaire : le cerveau FUNZA d’Okapi répond, le chat Accueil ne refait pas le tuteur.
+  const school = schoolTurn(message, historyEarly);
+  if (school) {
+    try {
+      const text = await answerOkapiSchoolChat(request, {
+        message,
+        history: historyEarly,
+        turn: school,
+        image: hasImage
+          ? { mimeType: imageMime, base64: imageBase64!, name: imageName }
+          : undefined,
+        document: hasDocument ? { name: docName, text: docText } : undefined,
+      });
+      return new Response(text, {
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "X-Okapi-Provider": "okapi",
+          "X-Okapi-Funza": "1",
+        },
+      });
+    } catch {
+      return new Response(
+        "FUNZA n’a pas pu répondre pour ce tour. Ouvre FUNZA dans le menu Éducation, ou réessaie dans un instant.",
+        {
+          status: 502,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "X-Okapi-Provider": "okapi",
+            "X-Okapi-Funza": "1",
+          },
+        },
+      );
+    }
+  }
+
+  // Calcul vérifié : le moteur répond, le modèle ne réécrit pas les chiffres.
+  if (!hasImage && !hasDocument && shouldServeComputedAnswer(message)) {
+    const computed = formatComputedAnswer(message);
+    if (computed) {
+      return new Response(computed, {
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "X-Okapi-Provider": "okapi",
+          "X-Okapi-Compute": "1",
+        },
+      });
+    }
   }
 
   const wantResearch =
@@ -314,7 +369,7 @@ export async function POST(request: Request) {
     (typeof body?.recall === "string" && body.recall.trim()
       ? `\n\n${body.recall.trim().slice(0, 6000)}`
       : "") +
-    okapiTurnBrief(message, historyEarly.length);
+    okapiTurnBrief(message, historyEarly.length, historyEarly);
   const history = Array.isArray(body?.history) ? body.history.slice(-16) : [];
   const docBlock = hasDocument
     ? `\n\n--- DOCUMENT: ${docName} ---\n${docText.slice(0, 80_000)}\n--- FIN DOCUMENT ---`
@@ -339,19 +394,16 @@ export async function POST(request: Request) {
       message,
     );
   const temperature = needsStrict ? 0.15 : lane === "creer" ? 0.4 : 0.35;
-  const greeting =
-    /^(salut|bonjour|bonsoir|mbote|hello|hi|hey|merci|ok|oui|non|ca va|cava|cv|bon)\b/i.test(
-      message
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/\p{M}/gu, "")
-        .trim(),
-    );
+  const greeting = isSimpleGreeting(message);
   const reasoningEffort = resolveChatReasoningEffort({
     engine,
     message,
     greeting,
-    hard: !greeting && (Boolean(diagramBlock) || hasDocument),
+    hard:
+      !greeting &&
+      (Boolean(diagramBlock) ||
+        hasDocument ||
+        turnNeedsDeepReasoning(message, historyEarly.length)),
   });
 
   if (provider === "openai") {

@@ -35,6 +35,8 @@ const FAST_FREE_CHAT_MODEL = FREE_CHAT_FALLBACKS[0] || FREE_FALLBACK_MODEL;
 /** Pro / Flash par défaut : Opus 5.5 (Flash = effort plus bas, pas un modèle faible). */
 const DEFAULT_PRO_MODEL = "anthropic/claude-opus-5.5";
 const DEFAULT_FLASH_MODEL = "anthropic/claude-opus-5.5";
+const DEFAULT_GPT_MODEL = "openai/gpt-5-mini";
+const DEFAULT_GEMINI_MODEL = "google/gemini-2.5-flash";
 /** Fallback vision (doit supporter les images). */
 const FREE_VISION_FALLBACK =
   process.env.OPENROUTER_MODEL_VISION_FREE?.trim() ||
@@ -50,9 +52,9 @@ function isFreeModel(model: string) {
 }
 
 /**
- * Effort chat.
- * Salutation et question simple : low — le premier mot arrive tout de suite.
- * Calcul, droit, architecture, document : high (Flash) ou xhigh (Pro).
+ * Effort chat — niveau Super intelligence.
+ * Salutation : low (premier mot immédiat).
+ * Question normale : medium. Calcul / droit / doc / stratégie : high, Pro = xhigh.
  */
 export function resolveChatReasoningEffort(opts: {
   engine: OkapiEngine;
@@ -63,15 +65,15 @@ export function resolveChatReasoningEffort(opts: {
   if (opts.greeting) return "low";
   const hard =
     opts.hard ||
-    /\b(calcule|calcul|combien|debug|corrige|architecture|juridique|contrat|refacto|poutre|beton|formule|strategie|preuve)\b/i.test(
+    /\b(calcule|calcul|combien|debug|corrige|architecture|juridique|contrat|refacto|poutre|beton|formule|strategie|preuve|explique|comment|pourquoi|exetat|dissertation)\b/i.test(
       opts.message
         .toLowerCase()
         .normalize("NFD")
         .replace(/\p{M}/gu, ""),
     );
-  if (!hard) return "low";
-  if (opts.engine === "pro") return "xhigh";
-  return "high";
+  if (opts.engine === "pro") return hard ? "xhigh" : "high";
+  if (hard) return "high";
+  return "medium";
 }
 
 export function openRouterConfigured() {
@@ -88,6 +90,12 @@ export function openRouterModel(
   engine: OkapiEngine = "flash",
   opts?: { vision?: boolean },
 ) {
+  if (engine === "gpt") {
+    return process.env.OPENROUTER_MODEL_GPT?.trim() || DEFAULT_GPT_MODEL;
+  }
+  if (engine === "gemini") {
+    return process.env.OPENROUTER_MODEL_GEMINI?.trim() || DEFAULT_GEMINI_MODEL;
+  }
   if (opts?.vision) {
     return (
       process.env.OPENROUTER_MODEL_VISION?.trim() ||
@@ -495,7 +503,7 @@ export async function streamOpenRouterChat(opts: {
         (m, i, a) => a.indexOf(m) === i,
       );
 
-  let upstream = await tryModels(paidThenFree, true);
+  const upstream = await tryModels(paidThenFree, true);
 
   if (!upstream?.ok || !upstream.body) {
     const fail = upstream

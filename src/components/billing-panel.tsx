@@ -59,6 +59,7 @@ export function BillingPanel({ onBack, onNeedLogin }: BillingPanelProps) {
   } | null>(null);
 
   const load = useCallback(async () => {
+    await Promise.resolve();
     if (!user) return;
     setLoading(true);
     setError(null);
@@ -105,10 +106,13 @@ export function BillingPanel({ onBack, onNeedLogin }: BillingPanelProps) {
   useEffect(() => {
     if (!ready) return;
     if (!user) {
-      setPayments([]);
+      void Promise.resolve().then(() => setPayments([]));
       return;
     }
-    void load();
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [ready, user, load]);
 
   async function pay() {

@@ -1,6 +1,6 @@
 import { friendlyLlmError } from "@/lib/llm-errors";
 import { claudeComplete } from "@/lib/anthropic";
-import { missingLlmMessage, pickWithClaude } from "@/lib/llm-provider";
+import { missingLlmMessage, pickProviderForEngine } from "@/lib/llm-provider";
 import {
   resolveEngineForPlan,
   resolveLlmAccess,
@@ -44,7 +44,9 @@ async function complete(opts: {
   user: string;
   engine: OkapiEngine;
 }) {
-  const provider = pickWithClaude();
+  const provider = pickProviderForEngine(opts.engine, {
+    allowDirectGemini: false,
+  });
   if (!provider) throw new Error(missingLlmMessage());
 
   if (provider === "claude") {

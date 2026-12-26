@@ -149,7 +149,35 @@ export function monacoEditorOptions(readOnly: boolean) {
   };
 }
 
-function defineOkapiForestTheme(monaco: any) {
+type MonacoLanguageDefaults = {
+  setCompilerOptions: (options: Record<string, unknown>) => void;
+  setDiagnosticsOptions: (options: Record<string, unknown>) => void;
+  addExtraLib: (content: string, filePath?: string) => void;
+};
+
+type MonacoStudio = {
+  editor?: {
+    defineTheme?: (name: string, theme: unknown) => void;
+    setTheme?: (name: string) => void;
+  };
+  languages?: {
+    typescript?: {
+      ScriptTarget: { ES2020: unknown };
+      ModuleResolutionKind: { NodeJs: unknown };
+      ModuleKind: { ESNext: unknown };
+      JsxEmit: { React: unknown };
+      typescriptDefaults: MonacoLanguageDefaults;
+      javascriptDefaults: MonacoLanguageDefaults;
+    };
+    json?: {
+      jsonDefaults?: {
+        setDiagnosticsOptions?: (options: Record<string, unknown>) => void;
+      };
+    };
+  };
+};
+
+function defineOkapiForestTheme(monaco: MonacoStudio) {
   if (!monaco?.editor?.defineTheme) return;
   monaco.editor.defineTheme(OKAPI_MONACO_THEME, {
     base: "vs-dark",
@@ -224,10 +252,12 @@ let configured = false;
  * monaco is the runtime object from @monaco-editor/react (typed loosely —
  * monaco-editor package types vary by version).
  */
-export function configureMonacoStudio(monaco: any) {
+export function configureMonacoStudio(monacoInput: unknown) {
+  const monaco = monacoInput as MonacoStudio | null;
   if (!monaco) return;
   defineOkapiForestTheme(monaco);
-  if (configured || !monaco?.languages?.typescript) {
+  const ts = monaco.languages?.typescript;
+  if (configured || !ts) {
     // Thème peut être re-appliqué même si déjà configuré
     try {
       monaco.editor?.setTheme?.(OKAPI_MONACO_THEME);
@@ -237,8 +267,6 @@ export function configureMonacoStudio(monaco: any) {
     return;
   }
   configured = true;
-
-  const ts = monaco.languages.typescript;
 
   const compilerOptions = {
     target: ts.ScriptTarget.ES2020,
@@ -290,7 +318,7 @@ export function configureMonacoStudio(monaco: any) {
     "file:///okapi-stubs/okapi-window.d.ts",
   );
 
-  monaco.languages.json?.jsonDefaults?.setDiagnosticsOptions?.({
+  monaco.languages?.json?.jsonDefaults?.setDiagnosticsOptions?.({
     validate: true,
     allowComments: true,
     schemas: [],
@@ -298,7 +326,7 @@ export function configureMonacoStudio(monaco: any) {
   });
 
   try {
-    monaco.editor.setTheme(OKAPI_MONACO_THEME);
+    monaco.editor?.setTheme?.(OKAPI_MONACO_THEME);
   } catch {
     /* ignore */
   }

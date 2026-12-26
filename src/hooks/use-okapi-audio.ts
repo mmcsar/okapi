@@ -19,8 +19,8 @@ export function useOkapiAudio(
 ) {
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [supportedListen, setSupportedListen] = useState(false);
-  const [supportedSpeak, setSupportedSpeak] = useState(false);
+  const [supportedListen, setSupportedListen] = useState(isSpeechRecognitionSupported);
+  const [supportedSpeak, setSupportedSpeak] = useState(isSpeechSynthesisSupported);
   const [audioError, setAudioError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const onTranscriptRef = useRef(onTranscript);
@@ -43,9 +43,6 @@ export function useOkapiAudio(
   }, [speakLocale]);
 
   useEffect(() => {
-    setSupportedListen(isSpeechRecognitionSupported());
-    setSupportedSpeak(isSpeechSynthesisSupported());
-
     // Voices load async in some browsers
     if (typeof window !== "undefined" && window.speechSynthesis) {
       window.speechSynthesis.getVoices();

@@ -10,7 +10,7 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
-    value: "camera=(), geolocation=(), payment=(), usb=()",
+    value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
   },
   {
     key: "Strict-Transport-Security",
@@ -23,6 +23,14 @@ const nextConfig: NextConfig = {
   turbopack: {
     root,
   },
+  serverExternalPackages: [
+    "pdf-parse",
+    "tesseract.js",
+    "tesseract.js-core",
+    "mammoth",
+    "node-edge-tts",
+    "ws",
+  ],
   // Accès LAN / autre host en `next dev` (sinon JS/_next bloqués → page « texte brut »)
   allowedDevOrigins: [
     "localhost",

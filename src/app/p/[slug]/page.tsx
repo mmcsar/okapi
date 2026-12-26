@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { VisitPing } from "@/components/visit-ping";
@@ -32,6 +32,8 @@ export default function PublicProjectPage() {
     let cancelled = false;
 
     async function load() {
+      await Promise.resolve();
+      if (cancelled) return;
       setLoading(true);
       setError(null);
       try {
@@ -59,16 +61,13 @@ export default function PublicProjectPage() {
     };
   }, [slug]);
 
-  const liveHtml = useMemo(() => {
-    if (!project?.html) return "";
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "";
-    // projectId truthy → bridge parent (données cloud publiques)
-    return injectOkapiRuntime(project.html, {
-      projectId: project.id || "public",
-      parentOrigin: origin,
-    });
-  }, [project?.html, project?.id]);
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const liveHtml = project?.html
+    ? injectOkapiRuntime(project.html, {
+        projectId: project.id || "public",
+        parentOrigin: origin,
+      })
+    : "";
 
   const publicPath =
     slug && /^[a-z0-9-]{1,60}$/i.test(slug) ? `p/${slug.toLowerCase()}` : "";

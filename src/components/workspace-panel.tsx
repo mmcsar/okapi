@@ -192,6 +192,9 @@ export function WorkspacePanel({
   onNewProject,
 }: WorkspacePanelProps) {
   const [tab, setTab] = useState<WorkspaceTab>(immersive ? "studio" : "preview");
+  const [prevFocusPreviewKey, setPrevFocusPreviewKey] = useState(focusPreviewKey);
+  const [prevFocusStudioKey, setPrevFocusStudioKey] = useState(focusStudioKey);
+  const [prevImmersive, setPrevImmersive] = useState(immersive);
   const [previewKey, setPreviewKey] = useState(0);
   const previewIframeRef = useRef<HTMLIFrameElement>(null);
   useOkapiPreviewBridge(previewIframeRef, projectId);
@@ -224,20 +227,22 @@ export function WorkspacePanel({
     [projectId, accessToken],
   );
 
-  useEffect(() => {
+  if (focusPreviewKey !== prevFocusPreviewKey) {
+    setPrevFocusPreviewKey(focusPreviewKey);
     if (focusPreviewKey > 0) setTab("preview");
-  }, [focusPreviewKey]);
+  }
 
-  useEffect(() => {
+  if (focusStudioKey !== prevFocusStudioKey) {
+    setPrevFocusStudioKey(focusStudioKey);
     // Sur Accueil Agent, ignore les kicks Studio — reste en Preview
-    if (!immersive) return;
-    if (focusStudioKey > 0) setTab("studio");
-  }, [focusStudioKey, immersive]);
+    if (immersive && focusStudioKey > 0) setTab("studio");
+  }
 
-  useEffect(() => {
+  if (immersive !== prevImmersive) {
+    setPrevImmersive(immersive);
     if (immersive) setTab("studio");
     else if (tab === "studio") setTab("preview");
-  }, [immersive, tab]);
+  }
 
   const exportForTab = () => {
     if (tab === "preview" || tab === "code" || tab === "studio") onExportHtml();

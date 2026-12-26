@@ -50,6 +50,7 @@ export function AdminSystemDashboard() {
   const [llmProvider, setLlmProvider] = useState<string>("—");
 
   const load = useCallback(async () => {
+    await Promise.resolve();
     setLoading(true);
     setError(null);
     try {
@@ -76,13 +77,18 @@ export function AdminSystemDashboard() {
   }, []);
 
   useEffect(() => {
-    void load();
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
     // Affiche seulement le provider forcé côté client si exposé — sinon label neutre
-    setLlmProvider(
-      typeof process !== "undefined"
-        ? "Voir env serveur (LLM_PROVIDER)"
-        : "env serveur",
-    );
+    void Promise.resolve().then(() => {
+      setLlmProvider(
+        typeof process !== "undefined"
+          ? "Voir env serveur (LLM_PROVIDER)"
+          : "env serveur",
+      );
+    });
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const systemRows = [
