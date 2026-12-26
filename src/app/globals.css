@@ -5,6 +5,9 @@
   --okapi-ink: #14261c;
   --okapi-forest: #1b4f3a;
   --okapi-leaf: #2f6b4f;
+  --okapi-write: #1d7d54;
+  --okapi-write-hi: #3db87a;
+  --okapi-write-deep: #146344;
   --okapi-amber: #e8892a;
   --okapi-amber-deep: #c86b14;
   --okapi-gold: #f5c542;
@@ -51,6 +54,7 @@
   --color-brand: #0c7c8c;
   --color-brand-deep: #085a66;
   --color-brand-soft: #e6f5f7;
+  --color-navy: #0b1f4d;
   --color-line: #e6ebef;
   --color-surface: #ffffff;
   --font-sans: var(--font-manrope);
@@ -72,26 +76,13 @@ body {
   margin: 0;
   color: var(--foreground);
   font-family: var(--font-manrope), system-ui, sans-serif;
-  background-color: #120c06;
+  background-color: #071526;
   background-attachment: fixed;
 }
 
-/* Ligne tricolore RDC + étoiles d’or, très légères. */
+/* Le trait tricolore reste masqué : les couleurs vivent dans les étoiles. */
 body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background:
-    linear-gradient(
-        90deg,
-        #007fff 33.34%,
-        #f7d118 33.34% 66.67%,
-        #ce1021 66.67%
-      )
-      top center / 100% 4px no-repeat,
-      url("data:image/svg+xml,%3Csvg width='120' height='120' viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23F5C542' fill-opacity='0.14'%3E%3Cpath d='M60 18l1.8 7.2h7.6l-6.2 4.5 2.4 7.2L60 32.4 54.4 37l2.4-7.2-6.2-4.5h7.6z'/%3E%3C/g%3E%3C/svg%3E");
+  content: none;
 }
 
 .okapi-cinema-poster {
@@ -102,26 +93,314 @@ body::after {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 52% 46%;
-  filter: saturate(1.12) contrast(1.08) brightness(0.78);
+  object-position: 52% 40%;
+  filter: saturate(1.3) contrast(1.16) brightness(1);
 }
 
+.okapi-sky-wash,
 .okapi-flag-wash {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(70% 55% at 72% 18%, rgba(245, 197, 66, 0.34), transparent 52%),
-    linear-gradient(180deg, rgba(18, 12, 6, 0.18) 0%, rgba(7, 20, 15, 0.28) 48%, rgba(7, 14, 10, 0.62) 100%);
+    radial-gradient(100% 62% at 50% -12%, rgba(135, 206, 235, 0.58), transparent 54%),
+    radial-gradient(56% 44% at 90% 6%, rgba(77, 163, 255, 0.4), transparent 60%),
+    radial-gradient(42% 34% at 8% 14%, rgba(245, 197, 66, 0.16), transparent 56%),
+    linear-gradient(180deg, rgba(56, 140, 210, 0.22) 0%, rgba(135, 206, 235, 0.08) 28%, rgba(18, 22, 16, 0.12) 68%, rgba(8, 14, 12, 0.34) 100%);
+}
+
+html[data-star-mode="bleu"] .okapi-sky-wash {
+  background:
+    radial-gradient(100% 62% at 50% -12%, rgba(77, 163, 255, 0.62), transparent 54%),
+    radial-gradient(56% 44% at 90% 6%, rgba(0, 127, 255, 0.42), transparent 60%),
+    radial-gradient(42% 34% at 8% 14%, rgba(135, 206, 235, 0.28), transparent 56%),
+    linear-gradient(180deg, rgba(56, 140, 210, 0.28) 0%, rgba(135, 206, 235, 0.1) 28%, rgba(18, 22, 16, 0.12) 68%, rgba(8, 14, 12, 0.34) 100%);
+}
+
+html[data-star-mode="rouge"] .okapi-sky-wash {
+  background:
+    radial-gradient(100% 62% at 50% -12%, rgba(206, 16, 33, 0.4), transparent 54%),
+    radial-gradient(56% 44% at 90% 6%, rgba(255, 92, 104, 0.36), transparent 60%),
+    radial-gradient(42% 34% at 8% 14%, rgba(247, 209, 24, 0.12), transparent 56%),
+    linear-gradient(180deg, rgba(140, 28, 42, 0.24) 0%, rgba(206, 16, 33, 0.1) 28%, rgba(18, 22, 16, 0.12) 68%, rgba(8, 14, 12, 0.34) 100%);
+}
+
+html[data-star-mode="jaune"] .okapi-sky-wash {
+  background:
+    radial-gradient(100% 62% at 50% -12%, rgba(247, 209, 24, 0.46), transparent 54%),
+    radial-gradient(56% 44% at 90% 6%, rgba(255, 224, 138, 0.38), transparent 60%),
+    radial-gradient(42% 34% at 8% 14%, rgba(245, 197, 66, 0.28), transparent 56%),
+    linear-gradient(180deg, rgba(180, 140, 28, 0.22) 0%, rgba(247, 209, 24, 0.12) 28%, rgba(18, 22, 16, 0.12) 68%, rgba(8, 14, 12, 0.34) 100%);
+}
+
+html[data-star-mode="rdc"] .okapi-sky-wash,
+html[data-star-mode="lumiere"] .okapi-sky-wash {
+  background:
+    radial-gradient(90% 58% at 18% -8%, rgba(0, 127, 255, 0.42), transparent 52%),
+    radial-gradient(70% 48% at 50% -10%, rgba(247, 209, 24, 0.28), transparent 54%),
+    radial-gradient(70% 48% at 88% 4%, rgba(206, 16, 33, 0.28), transparent 56%),
+    linear-gradient(180deg, rgba(56, 140, 210, 0.16) 0%, rgba(247, 209, 24, 0.06) 30%, rgba(18, 22, 16, 0.12) 68%, rgba(8, 14, 12, 0.34) 100%);
+}
+
+html[data-star-mode="lumiere"] .okapi-sky-wash {
+  animation: okapi-sky-show 9s ease-in-out infinite;
+}
+
+.okapi-starfield {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  overflow: hidden;
+}
+
+.okapi-star {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  background: currentColor;
+  color: #7ec8ff;
+  box-shadow:
+    0 0 10px currentColor,
+    0 0 22px currentColor;
+  opacity: 0.62;
+  transform: translate(-50%, -50%);
+  animation: okapi-star-twinkle 3.2s ease-in-out infinite;
+}
+
+.okapi-star--spark {
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 0 7px currentColor);
+}
+
+.okapi-star--blue {
+  color: #4db2ff;
+}
+
+.okapi-star--yellow {
+  color: #f7d118;
+}
+
+.okapi-star--red {
+  color: #ff4d5c;
+}
+
+html[data-star-mode="bleu"] .okapi-star {
+  color: #4db2ff;
+}
+
+html[data-star-mode="rouge"] .okapi-star {
+  color: #ff4d5c;
+}
+
+html[data-star-mode="jaune"] .okapi-star {
+  color: #f7d118;
+}
+
+html[data-star-mode="lumiere"] .okapi-star {
+  animation:
+    okapi-star-twinkle 3.2s ease-in-out infinite,
+    okapi-star-show 7.2s ease-in-out infinite;
+}
+
+.okapi-new-year {
+  pointer-events: none;
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 39;
+  margin: 0;
+  padding: 0.28rem 0.9rem 0.34rem;
+  transform: translateX(-50%);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background:
+    linear-gradient(90deg, rgba(0, 127, 255, 0.18), rgba(247, 209, 24, 0.22), rgba(206, 16, 33, 0.18)),
+    rgba(255, 252, 244, 0.88);
+  box-shadow: 0 10px 24px rgba(7, 20, 15, 0.14);
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: clamp(1.2rem, 2.5vw, 1.9rem);
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-align: center;
+  white-space: nowrap;
+  color: #14261c;
+}
+
+html[data-star-mode="bleu"] .okapi-new-year {
+  color: #0857b8;
+}
+
+html[data-star-mode="rouge"] .okapi-new-year {
+  color: #b10d1c;
+}
+
+html[data-star-mode="jaune"] .okapi-new-year {
+  color: #8a6a08;
+}
+
+html[data-star-mode="rdc"] .okapi-new-year,
+html[data-star-mode="lumiere"] .okapi-new-year {
+  color: #14261c;
+  text-shadow:
+    -0.6px 0 0 rgba(0, 127, 255, 0.55),
+    0.6px 0 0 rgba(206, 16, 33, 0.45);
+}
+
+.okapi-new-year--hero {
+  position: static;
+  top: auto;
+  left: auto;
+  z-index: auto;
+  display: inline-block;
+  margin-top: 0.9rem;
+  transform: none;
+}
+
+.okapi-star-modes {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(12, 22, 34, 0.28);
+  box-shadow: 0 8px 22px rgba(7, 20, 15, 0.12);
+  transform: translateX(-50%);
+  backdrop-filter: blur(14px);
+}
+
+.okapi-star-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.okapi-star-mode.is-active {
+  box-shadow: 0 0 0 2px rgba(255, 248, 228, 0.9);
+}
+
+.okapi-star-mode-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
+}
+
+.okapi-star-mode--bleu .okapi-star-mode-dot {
+  background: #007fff;
+  color: #007fff;
+}
+
+.okapi-star-mode--rouge .okapi-star-mode-dot {
+  background: #ce1021;
+  color: #ce1021;
+}
+
+.okapi-star-mode--jaune .okapi-star-mode-dot {
+  background: #f7d118;
+  color: #c8921a;
+}
+
+.okapi-star-mode--rdc .okapi-star-mode-dot,
+.okapi-star-mode--lumiere .okapi-star-mode-dot {
+  background: linear-gradient(90deg, #007fff 0 33%, #f7d118 33% 66%, #ce1021 66% 100%);
+  color: #f7d118;
+}
+
+@media (max-width: 767px) {
+  .okapi-star-modes {
+    top: 58px;
+    gap: 7px;
+    padding: 5px 7px;
+  }
+
+  .okapi-new-year:not(.okapi-new-year--hero) {
+    top: 58px;
+    font-size: 1.05rem;
+    letter-spacing: 0.08em;
+  }
+}
+
+@keyframes okapi-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.38;
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.18);
+  }
+}
+
+@keyframes okapi-star-show {
+  0%,
+  100% {
+    color: #4db2ff;
+  }
+  33% {
+    color: #f7d118;
+  }
+  66% {
+    color: #ff4d5c;
+  }
+}
+
+@keyframes okapi-sky-show {
+  0%,
+  100% {
+    filter: hue-rotate(0deg) saturate(1);
+  }
+  33% {
+    filter: hue-rotate(38deg) saturate(1.12);
+  }
+  66% {
+    filter: hue-rotate(-28deg) saturate(1.08);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .okapi-3d-orb,
   .okapi-3d-plane,
   .okapi-3d-ray,
-  .okapi-3d-mist {
+  .okapi-3d-mist,
+  .okapi-star,
+  .okapi-sky-wash,
+  .okapi-new-year {
     animation: none !important;
+  }
+
+  html[data-star-mode="lumiere"] .okapi-star--blue,
+  html[data-star-mode="rdc"] .okapi-star--blue {
+    color: #4db2ff;
+  }
+
+  html[data-star-mode="lumiere"] .okapi-star--yellow,
+  html[data-star-mode="rdc"] .okapi-star--yellow {
+    color: #f7d118;
+  }
+
+  html[data-star-mode="lumiere"] .okapi-star--red,
+  html[data-star-mode="rdc"] .okapi-star--red {
+    color: #ff4d5c;
   }
 
   .app-shell {
@@ -464,8 +743,30 @@ body::after {
 }
 
 /* Composer Agent — verre + relief moderne */
+.okapi-composer-dock {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+}
+
 .okapi-composer {
   position: relative;
+}
+
+.okapi-composer textarea {
+  field-sizing: fixed;
+  overflow-y: auto;
+  caret-color: var(--okapi-write);
+}
+
+.okapi-lane-on {
+  color: #fff;
+  background: linear-gradient(145deg, #46c486 0%, var(--okapi-write) 48%, var(--okapi-write-deep) 100%);
+  border: 1px solid rgba(255, 244, 214, 0.28);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.32) inset,
+    0 -6px 12px rgba(10, 48, 30, 0.22) inset,
+    0 6px 14px rgba(29, 125, 84, 0.28);
 }
 
 .okapi-composer-shell {
@@ -682,9 +983,9 @@ body::after {
   isolation: isolate;
   background: linear-gradient(
     165deg,
-    rgba(255, 252, 247, 0.62) 0%,
-    rgba(255, 244, 220, 0.46) 42%,
-    rgba(232, 244, 236, 0.38) 100%
+    rgba(255, 252, 247, 0.78) 0%,
+    rgba(255, 248, 232, 0.7) 42%,
+    rgba(236, 246, 252, 0.66) 100%
   );
   border: 1px solid rgba(245, 197, 66, 0.32);
   backdrop-filter: blur(22px) saturate(1.2);
@@ -740,20 +1041,33 @@ body::after {
 }
 
 .okapi-chat-bubble--user {
-  background: linear-gradient(
-    145deg,
-    #2a6b4f 0%,
-    var(--okapi-forest) 42%,
-    #143d2c 100%
-  );
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 36%),
+    linear-gradient(
+      145deg,
+      var(--okapi-write-hi) 0%,
+      var(--okapi-write) 44%,
+      var(--okapi-write-deep) 100%
+    );
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 244, 214, 0.32);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.22) inset,
-    0 -10px 22px rgba(8, 28, 18, 0.35) inset,
-    0 10px 18px rgba(20, 38, 28, 0.22),
-    0 3px 6px rgba(20, 38, 28, 0.14),
-    4px 4px 0 rgba(20, 38, 28, 0.12);
+    0 1px 0 rgba(255, 255, 255, 0.38) inset,
+    0 -8px 18px rgba(10, 48, 30, 0.2) inset,
+    0 14px 28px rgba(20, 90, 58, 0.22),
+    0 4px 10px rgba(20, 38, 28, 0.08);
+}
+
+.okapi-chat-bubble--user .okapi-chat-actions button {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.22) inset;
+}
+
+.okapi-chat-bubble--user .okapi-chat-actions button:hover {
+  background: rgba(255, 255, 255, 0.28);
+  color: #fff;
 }
 
 .okapi-chat-bubble--assistant {
@@ -779,11 +1093,10 @@ body::after {
   .okapi-chat-bubble--user:hover {
     transform: translate3d(-2px, -3px, 0) rotateX(2deg) rotateY(-3deg);
     box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.28) inset,
-      0 -10px 22px rgba(8, 28, 18, 0.32) inset,
-      0 16px 28px rgba(20, 38, 28, 0.28),
-      0 6px 10px rgba(20, 38, 28, 0.16),
-      6px 8px 0 rgba(20, 38, 28, 0.1);
+      0 1px 0 rgba(255, 255, 255, 0.42) inset,
+      0 -8px 18px rgba(10, 48, 30, 0.18) inset,
+      0 18px 34px rgba(20, 90, 58, 0.28),
+      0 6px 12px rgba(20, 38, 28, 0.1);
   }
 
   .okapi-chat-bubble--assistant:hover {
@@ -826,76 +1139,78 @@ body::after {
 }
 
 .okapi-3d-orb--a {
-  top: 4%;
-  right: 4%;
-  width: min(42vw, 320px);
-  height: min(42vw, 320px);
-  opacity: 0.55;
+  top: 2%;
+  right: 2%;
+  width: min(46vw, 360px);
+  height: min(46vw, 360px);
+  opacity: 0.72;
   background: radial-gradient(
     circle at 32% 28%,
-    rgba(255, 244, 210, 0.85) 0%,
-    rgba(245, 197, 66, 0.5) 28%,
-    rgba(200, 146, 26, 0.18) 55%,
-    transparent 72%
+    rgba(232, 246, 255, 0.9) 0%,
+    rgba(135, 206, 235, 0.55) 30%,
+    rgba(77, 163, 255, 0.18) 58%,
+    transparent 74%
   );
   box-shadow:
-    0 40px 90px rgba(245, 197, 66, 0.28),
-    inset -18px -24px 40px rgba(107, 58, 40, 0.12);
-  animation: okapi-3d-float-a 14s ease-in-out infinite;
+    0 40px 90px rgba(77, 163, 255, 0.28),
+    inset -18px -24px 40px rgba(11, 31, 77, 0.1);
+  animation: okapi-3d-float-a 18s ease-in-out infinite;
 }
 
 .okapi-3d-orb--b {
-  bottom: 10%;
-  left: 2%;
-  width: min(48vw, 380px);
-  height: min(48vw, 380px);
+  bottom: 8%;
+  left: 0;
+  width: min(50vw, 400px);
+  height: min(50vw, 400px);
+  opacity: 0.7;
   background: radial-gradient(
     circle at 35% 30%,
-    rgba(210, 235, 220, 0.7) 0%,
-    rgba(47, 107, 79, 0.4) 32%,
-    rgba(27, 79, 58, 0.16) 58%,
+    rgba(210, 235, 220, 0.55) 0%,
+    rgba(47, 107, 79, 0.32) 32%,
+    rgba(27, 79, 58, 0.12) 58%,
     transparent 74%
   );
   box-shadow:
     0 50px 90px rgba(27, 79, 58, 0.16),
     inset -20px -28px 48px rgba(20, 38, 28, 0.14);
-  animation: okapi-3d-float-b 18s ease-in-out infinite;
+  animation: okapi-3d-float-b 22s ease-in-out infinite;
 }
 
 .okapi-3d-orb--c {
-  display: none;
+  display: block;
   top: 42%;
   left: 42%;
   width: min(28vw, 200px);
   height: min(28vw, 200px);
   background: radial-gradient(
     circle at 30% 26%,
-    rgba(255, 255, 255, 0.55) 0%,
-    rgba(232, 137, 42, 0.28) 40%,
-    rgba(47, 107, 79, 0.12) 65%,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(135, 206, 235, 0.34) 40%,
+    rgba(77, 163, 255, 0.12) 65%,
     transparent 78%
   );
-  opacity: 0.85;
-  box-shadow: 0 30px 60px rgba(20, 38, 28, 0.1);
-  animation: okapi-3d-float-c 11s ease-in-out infinite;
+  opacity: 0.7;
+  box-shadow: 0 30px 60px rgba(11, 31, 77, 0.12);
+  animation: okapi-3d-float-c 16s ease-in-out infinite;
 }
 
 .okapi-3d-orb--gold {
-  top: 12%;
-  left: 14%;
-  width: min(42vw, 300px);
-  height: min(42vw, 300px);
+  top: 10%;
+  left: 12%;
+  width: min(38vw, 280px);
+  height: min(38vw, 280px);
+  opacity: 0.62;
   background: radial-gradient(
     circle at 34% 30%,
-    rgba(255, 252, 230, 0.9) 0%,
-    rgba(245, 197, 66, 0.5) 32%,
-    rgba(200, 146, 26, 0.16) 58%,
+    rgba(255, 252, 230, 0.82) 0%,
+    rgba(245, 197, 66, 0.38) 32%,
+    rgba(200, 146, 26, 0.12) 58%,
     transparent 74%
   );
   box-shadow:
-    0 50px 100px rgba(245, 197, 66, 0.32),
+    0 50px 100px rgba(245, 197, 66, 0.22),
     inset -16px -22px 36px rgba(107, 58, 40, 0.08);
-  animation: okapi-3d-float-gold 16s ease-in-out infinite;
+  animation: okapi-3d-float-gold 20s ease-in-out infinite;
 }
 
 .okapi-3d-plane {
@@ -981,15 +1296,16 @@ body::after {
 
 .okapi-cinema-vignette {
   background:
-    linear-gradient(90deg, rgba(12, 8, 4, 0.42) 0%, transparent 22%, transparent 78%, rgba(12, 8, 4, 0.38) 100%),
-    radial-gradient(ellipse at 70% 12%, rgba(245, 197, 66, 0.22), transparent 38%),
-    radial-gradient(ellipse at 50% 100%, rgba(0, 0, 0, 0.5), transparent 58%),
-    radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(8, 6, 3, 0.45) 100%);
+    linear-gradient(90deg, rgba(7, 18, 36, 0.28) 0%, transparent 20%, transparent 80%, rgba(7, 18, 36, 0.24) 100%),
+    radial-gradient(ellipse at 78% 8%, rgba(135, 206, 235, 0.28), transparent 40%),
+    radial-gradient(ellipse at 22% 10%, rgba(245, 197, 66, 0.14), transparent 36%),
+    radial-gradient(ellipse at 50% 100%, rgba(4, 10, 18, 0.38), transparent 56%),
+    radial-gradient(ellipse at 50% 50%, transparent 46%, rgba(6, 12, 22, 0.28) 100%);
 }
 
 .okapi-cinema-grain {
   z-index: 1;
-  opacity: 0.16;
+  opacity: 0.07;
   mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
 }
@@ -1003,13 +1319,13 @@ body::after {
   background: linear-gradient(
     118deg,
     transparent 0%,
-    rgba(255, 236, 170, 0.07) 32%,
-    rgba(245, 197, 66, 0.16) 48%,
-    rgba(255, 236, 170, 0.05) 62%,
+    rgba(186, 230, 253, 0.12) 32%,
+    rgba(135, 206, 235, 0.22) 48%,
+    rgba(245, 197, 66, 0.08) 62%,
     transparent 78%
   );
   filter: blur(18px);
-  animation: okapi-ray 18s ease-in-out infinite;
+  animation: okapi-ray 22s ease-in-out infinite;
   transform: rotate(12deg);
 }
 
@@ -1021,12 +1337,12 @@ body::after {
   height: 42%;
   background: radial-gradient(
     ellipse at 50% 80%,
-    rgba(245, 197, 66, 0.12) 0%,
-    rgba(18, 12, 6, 0.35) 55%,
+    rgba(135, 206, 235, 0.16) 0%,
+    rgba(18, 28, 22, 0.22) 55%,
     transparent 78%
   );
   filter: blur(22px);
-  animation: okapi-mist 14s ease-in-out infinite;
+  animation: okapi-mist 18s ease-in-out infinite;
 }
 
 @keyframes okapi-ray {

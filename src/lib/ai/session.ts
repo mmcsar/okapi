@@ -298,6 +298,6 @@ export async function activeAccountFromRequest(request: Request) {
 export function canUseModule(role: AiRole, module: string) {
   if (module === "tutor" || module === "exam") return true;
   if (module === "teacher") return role === "teacher" || role === "director";
-  if (module === "analytics") return role === "director" || role === "teacher";
+  if (module === "analytics") return role === "director";
   return false;
 }

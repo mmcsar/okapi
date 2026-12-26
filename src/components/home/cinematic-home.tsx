@@ -26,7 +26,7 @@ const MODULES = [
   { href: "/ai", title: "FUNZA Tuteur", text: "Comprendre et s'exercer." },
   { href: "/ai/teacher", title: "FUNZA Enseignant", text: "Préparer et valider." },
   { href: "/ai/exam", title: "FUNZA Examens", text: "S'entraîner aux examens." },
-  { href: "/ai/analytics", title: "FUNZA Pilotage", text: "Piloter l'école." },
+  { href: "/#dashboard", title: "Tableau FUNZA", text: "Indicateurs dans Okapi." },
 ];
 
 const ROLES = ["Élève", "Enseignant", "Parent", "Direction"];

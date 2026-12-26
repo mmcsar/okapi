@@ -1,4 +1,6 @@
-/** Fond cinéma — scène MMC, lumière d’or, grain. Aucun clic ici. */
+import { StarField } from "@/components/star-field";
+
+/** Fond Okapi — ciel, savane et lumières. Aucun clic ici. */
 export function Atmosphere3d() {
   return (
     <>
@@ -11,7 +13,7 @@ export function Atmosphere3d() {
         aria-hidden="true"
         className="okapi-cinema-poster"
       />
-      <div className="okapi-flag-wash" aria-hidden="true" />
+      <div className="okapi-sky-wash" aria-hidden="true" />
       <div className="okapi-3d" aria-hidden="true">
         <span className="okapi-3d-ray" />
         <span className="okapi-3d-mist" />
@@ -23,6 +25,7 @@ export function Atmosphere3d() {
       </div>
       <div className="okapi-cinema-vignette" aria-hidden="true" />
       <div className="okapi-cinema-grain" aria-hidden="true" />
+      <StarField />
     </>
   );
 }

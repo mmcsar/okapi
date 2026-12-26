@@ -39,7 +39,7 @@ export default function SchoolLoginPage() {
         name: account.schoolName,
         city: known?.city || "",
       });
-      router.push("/school/dashboard");
+      router.push("/school/students");
     } catch {
       setError("Connexion impossible. Réessaie.");
     } finally {

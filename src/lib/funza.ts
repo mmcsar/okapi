@@ -20,13 +20,6 @@ export const FUNZA_MODULES = [
     text: "S'entraîner aux examens.",
     role: "Exetat",
   },
-  {
-    id: "pilotage",
-    path: "/ai/analytics",
-    title: "FUNZA Pilotage",
-    text: "Piloter l'école.",
-    role: "Direction",
-  },
 ] as const;
 
 export function funzaUrl(path = "") {

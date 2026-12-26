@@ -210,9 +210,9 @@ function HomeApp() {
 
   return (
     <div
-      className={`relative z-10 flex min-h-screen w-full flex-col md:flex-row ${
+      className={`relative z-10 flex h-dvh max-h-dvh w-full flex-col overflow-hidden md:flex-row ${
         studioLayout
-          ? "h-dvh max-h-dvh gap-0 overflow-hidden p-0"
+          ? "gap-0 p-0"
           : "gap-3 p-3 md:gap-3 md:p-5"
       }`}
     >

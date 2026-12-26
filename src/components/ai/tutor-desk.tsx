@@ -405,8 +405,9 @@ export function TutorDesk() {
   if (!account) return null;
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <section className="min-w-0">
+    <div className="grid h-full min-h-0 gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="funza-hero bg-[#d7e6f8]">
           <img src="/ai/hero-bg.png" alt="" className="funza-hero-img" />
           <div className="funza-hero-bubble absolute left-[30%] right-[3%] top-[9%] min-h-[42%] overflow-hidden rounded-[28px] px-5 py-3 text-white sm:px-6 sm:py-4">
@@ -680,7 +681,38 @@ export function TutorDesk() {
           </div>
         ) : null}
 
-        {attachment ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {[
+            ["✅ Exercices adaptés", "Propose un exercice", "exercise"],
+            ["📘 Résumé de cours", "Fais-moi un résumé de cours", "ask"],
+            ["🏆 Quiz de raisonnement", "Génère un questionnaire pour me faire raisonner", "quiz"],
+            ["⭐ Aide personnalisée", "Aide-moi selon mon niveau", "simpler"],
+            ["📝 Corriger mon travail", "Corrige mon travail en détail.", "correct"],
+            ["✍️ Dictée", "Fais-moi une dictée", "dictate"],
+          ].map(([label, message, action]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                if (action === "correct") {
+                  setMode("correct");
+                  return;
+                }
+                setMode("ask");
+                if (action === "dictate") setSubject("Français");
+                void send(message, action as AiAction);
+              }}
+              className="funza-btn funza-chip rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#16325c] shadow-sm"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+          </>
+        )}
+        </div>
+
+        {view !== "list" && attachment ? (
           <div className="mt-3 flex items-center justify-between rounded-2xl bg-white px-4 py-2 text-sm shadow-sm">
             <p>
               Fichier prêt : <span className="font-semibold">{attachment.name}</span>
@@ -690,7 +722,18 @@ export function TutorDesk() {
             </button>
           </div>
         ) : null}
-        <form onSubmit={onSubmit} className="funza-composer mt-3 flex items-center gap-2 rounded-full px-3 py-2">
+        {view !== "list" && mode === "correct" ? (
+          <p className="mt-2 text-sm font-semibold text-[#1d6bff]">Mode correction : FUNZA reprend chaque erreur, la méthode, puis lit la correction.</p>
+        ) : null}
+        {view !== "list" && importing ? (
+          <p className="mt-2 text-sm text-[#1d6bff]">
+            {mode === "correct" ? "FUNZA lit ta copie, puis prépare la correction détaillée..." : "FUNZA lit ta photo, puis cherche à comprendre la consigne..."}
+          </p>
+        ) : null}
+        {view !== "list" && error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
+        {view !== "list" && feedback ? <p className="mt-2 text-sm text-[#178a4c]">{feedback}</p> : null}
+        {view !== "list" ? (
+        <form onSubmit={onSubmit} className="funza-composer mt-3 flex shrink-0 items-center gap-2 rounded-full px-3 py-2">
           <button
             type="button"
             onClick={toggleListening}
@@ -759,15 +802,7 @@ export function TutorDesk() {
             {busy ? <FunzaTypingDots className="bg-white" /> : "➤"}
           </button>
         </form>
-        {mode === "correct" ? (
-          <p className="mt-2 text-sm font-semibold text-[#1d6bff]">Mode correction : FUNZA reprend chaque erreur, la méthode, puis lit la correction.</p>
         ) : null}
-        {importing ? (
-          <p className="mt-2 text-sm text-[#1d6bff]">
-            {mode === "correct" ? "FUNZA lit ta copie, puis prépare la correction détaillée..." : "FUNZA lit ta photo, puis cherche à comprendre la consigne..."}
-          </p>
-        ) : null}
-        {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
         <CameraCapture
           open={cameraOpen}
           facing="environment"
@@ -776,40 +811,9 @@ export function TutorDesk() {
           onClose={() => setCameraOpen(false)}
           onCapture={(file) => void onPickFile(file)}
         />
-        {feedback ? <p className="mt-2 text-sm text-[#178a4c]">{feedback}</p> : null}
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          {[
-            ["✅ Exercices adaptés", "Propose un exercice", "exercise"],
-            ["📘 Résumé de cours", "Fais-moi un résumé de cours", "ask"],
-            ["🏆 Quiz de raisonnement", "Génère un questionnaire pour me faire raisonner", "quiz"],
-            ["⭐ Aide personnalisée", "Aide-moi selon mon niveau", "simpler"],
-            ["📝 Corriger mon travail", "Corrige mon travail en détail.", "correct"],
-            ["✍️ Dictée", "Fais-moi une dictée", "dictate"],
-          ].map(([label, message, action]) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() => {
-                if (action === "correct") {
-                  setMode("correct");
-                  return;
-                }
-                setMode("ask");
-                if (action === "dictate") setSubject("Français");
-                void send(message, action as AiAction);
-              }}
-              className="funza-btn funza-chip rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#16325c] shadow-sm"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-          </>
-        )}
       </section>
 
-      <aside className="funza-stagger space-y-3 lg:min-w-[300px]">
+      <aside className="funza-stagger min-h-0 space-y-3 overflow-y-auto lg:min-w-[300px]">
         <article className="funza-card rounded-[24px] p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold text-[#1d6bff]">Mes conversations</p>

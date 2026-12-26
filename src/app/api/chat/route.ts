@@ -259,7 +259,7 @@ export async function POST(request: Request) {
 
   // Calendrier : SVG programmé (dates exactes) — pas le LLM (grilles texte souvent fausses).
   const historyEarly = Array.isArray(body?.history)
-    ? body.history.slice(-16)
+    ? body.history.slice(-24)
     : [];
   if (
     !hasImage &&
@@ -370,7 +370,7 @@ export async function POST(request: Request) {
       ? `\n\n${body.recall.trim().slice(0, 6000)}`
       : "") +
     okapiTurnBrief(message, historyEarly.length, historyEarly);
-  const history = Array.isArray(body?.history) ? body.history.slice(-16) : [];
+  const history = Array.isArray(body?.history) ? body.history.slice(-24) : [];
   const docBlock = hasDocument
     ? `\n\n--- DOCUMENT: ${docName} ---\n${docText.slice(0, 80_000)}\n--- FIN DOCUMENT ---`
     : "";

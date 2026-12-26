@@ -322,7 +322,7 @@
 }
 
 .funza-composer:focus-within {
-  transform: translateY(-1px);
+  transform: none;
   box-shadow:
     0 16px 32px rgba(29, 107, 255, 0.16),
     0 0 0 3px rgba(29, 107, 255, 0.12);

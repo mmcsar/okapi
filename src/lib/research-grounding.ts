@@ -336,7 +336,7 @@ export async function resolveResearchGrounding(
       newsMode ? fromRadioOkapiRss(query) : Promise.resolve([]),
       newsMode ? fromActualiteCdRss(query) : Promise.resolve([]),
     ]),
-    2_400,
+    2_800,
     null,
   );
   if (!sources) return null;
@@ -353,7 +353,7 @@ export async function resolveResearchGrounding(
     if (seen.has(key)) continue;
     seen.add(key);
     snippets.push(s);
-    if (snippets.length >= 8) break;
+    if (snippets.length >= 10) break;
   }
 
   if (!snippets.length) {

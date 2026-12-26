@@ -2498,37 +2498,6 @@ export function HomeDashboard({
         formSplit ? "" : "max-w-2xl"
       }`}
     >
-      {!formSplit && messages.length === 0 ? (
-        <div className="mb-3 flex flex-wrap justify-center gap-2">
-          {OKAPI_STARTERS.map((starter) => (
-            <button
-              key={starter.id}
-              type="button"
-              className="okapi-starter"
-              onClick={() => {
-                if (starter.id === "funza") {
-                  onNavigate?.("funza");
-                  return;
-                }
-                setAgentLane(starter.lane);
-                setStoredAgentLane(starter.lane);
-                if (starter.lane === "conseil") {
-                  setStudioHandoffReady(false);
-                  setDevMode(false);
-                }
-                promptRef.current = starter.prompt;
-                setPrompt(starter.prompt);
-                setStatus(null);
-                queueMicrotask(() =>
-                  composerFormRef.current?.requestSubmit(),
-                );
-              }}
-            >
-              {starter.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
       <div className="okapi-composer-shell">
         {attachedImage ? (
           <div className="mb-2 flex items-center gap-3 rounded-xl border border-[var(--okapi-stroke)] bg-okapi-mist/60 px-3 py-2">
@@ -2628,7 +2597,7 @@ export function HomeDashboard({
                           ? "Modifie, debug, ou dis ce qu’il faut changer…"
                           : "App, site… ou « crée une image… »"
           }
-          className="min-h-[56px] w-full resize-none bg-transparent px-2 py-2 text-base leading-relaxed outline-none placeholder:text-okapi-ink/38"
+          className="max-h-[7.5rem] min-h-[56px] w-full resize-none overflow-y-auto bg-transparent px-2 py-2 text-base leading-relaxed outline-none placeholder:text-okapi-ink/38"
         />
         {draftVoice ? (
           <p className="px-2 text-xs italic text-okapi-ink/45">{draftVoice}</p>
@@ -2651,7 +2620,7 @@ export function HomeDashboard({
               }}
               className={`min-w-0 flex-1 rounded-full px-3 text-[12px] font-semibold transition disabled:opacity-60 sm:flex-none sm:px-3.5 ${
                 agentLane === "conseil"
-                  ? "bg-okapi-forest text-white shadow-sm"
+                  ? "okapi-lane-on"
                   : "text-okapi-ink/50 hover:text-okapi-ink"
               }`}
               title="Questions, recherche, contenus — sans Studio"
@@ -2913,10 +2882,11 @@ export function HomeDashboard({
           </div>
         </div>
       </div>
+      <div className="okapi-composer-foot mt-2 min-h-[2.75rem]">
       {audioError ? (
-        <p className="mt-1.5 text-xs text-okapi-amber-deep">{audioError}</p>
+        <p className="text-xs text-okapi-amber-deep">{audioError}</p>
       ) : status ? (
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="text-xs text-okapi-amber-deep">{status}</p>
           {composerFollowUp(status) === "retry" && !sending ? (
             <button
@@ -2937,8 +2907,12 @@ export function HomeDashboard({
             </button>
           ) : null}
         </div>
-      ) : messages.length === 0 && !formSplit ? null : (
-        <p className="mt-2 text-xs leading-5 text-okapi-ink/65">
+      ) : (
+        <p
+          className={`text-xs leading-5 text-okapi-ink/65 ${
+            messages.length === 0 && !formSplit ? "invisible" : ""
+          }`}
+        >
           <span className="block font-medium text-okapi-ink/75">
             Okapi peut se tromper — vérifie les infos importantes.
           </span>
@@ -2951,6 +2925,7 @@ export function HomeDashboard({
           </span>
         </p>
       )}
+      </div>
     </form>
   );
 
@@ -3085,12 +3060,12 @@ export function HomeDashboard({
           />
         </div>
       ) : (
-      <div className={`flex min-h-0 flex-1 ${split ? "flex-col lg:flex-row" : ""}`}>
+      <div className={`flex min-h-0 flex-1 overflow-hidden ${split ? "flex-col lg:flex-row" : ""}`}>
         <section
           className={`relative flex min-h-0 flex-col ${
             split
               ? "order-2 min-h-[38vh] flex-1 lg:order-1 lg:min-h-0 lg:w-[38%] lg:border-r lg:border-[var(--okapi-stroke)]"
-              : "w-full"
+              : "w-full flex-1"
           }`}
         >
           <div
@@ -3127,6 +3102,35 @@ export function HomeDashboard({
                     ? "Décris l’app. La preview s’ouvre ici. Studio reste dans le menu."
                     : "Un conseil, un texte, une recherche — ou FUNZA pour l’école."}
                 </p>
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                  {OKAPI_STARTERS.map((starter) => (
+                    <button
+                      key={starter.id}
+                      type="button"
+                      className="okapi-starter"
+                      onClick={() => {
+                        if (starter.id === "funza") {
+                          onNavigate?.("funza");
+                          return;
+                        }
+                        setAgentLane(starter.lane);
+                        setStoredAgentLane(starter.lane);
+                        if (starter.lane === "conseil") {
+                          setStudioHandoffReady(false);
+                          setDevMode(false);
+                        }
+                        promptRef.current = starter.prompt;
+                        setPrompt(starter.prompt);
+                        setStatus(null);
+                        queueMicrotask(() =>
+                          composerFormRef.current?.requestSubmit(),
+                        );
+                      }}
+                    >
+                      {starter.label}
+                    </button>
+                  ))}
+                </div>
               </div>
               ) : null
             ) : (
@@ -3144,7 +3148,7 @@ export function HomeDashboard({
             ) : null}
           </div>
           <div
-            className={`mx-auto w-full shrink-0 ${
+            className={`okapi-composer-dock mx-auto w-full shrink-0 ${
               split
                 ? "max-w-xl border-t border-[var(--okapi-stroke)] bg-[rgba(248,250,248,0.96)] px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-2"
                 : "max-w-2xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8"

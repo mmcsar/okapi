@@ -329,7 +329,7 @@ export default function AdminPage() {
             className="mt-6 w-full rounded-2xl bg-[#f4f7f8] px-4 py-3 text-sm outline-none ring-1 ring-transparent focus:ring-brand"
           />
           {error ? <p className="mt-3 text-sm font-semibold text-red-600">{error}</p> : null}
-          <button className="mt-4 w-full rounded-2xl bg-navy py-3 text-sm font-bold text-white">Entrer dans le tableau</button>
+          <button type="submit" className="mt-4 w-full rounded-2xl bg-navy py-3 text-sm font-bold text-white">Entrer dans le tableau</button>
           <Link href="/" className="mt-4 block text-center text-sm font-semibold text-muted">
             Retour à l&apos;accueil
           </Link>

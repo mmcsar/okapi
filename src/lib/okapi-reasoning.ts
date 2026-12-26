@@ -39,10 +39,32 @@ function isDecision(n: string) {
 
 function isCalc(n: string) {
   return (
-    /\b(calcule|calcul|%\s|pour\s*cent|pourcent|somme|total|marge|benefice|benef|taux|x\s*\d|\d+\s*[\*x×]\s*\d+|formule|equation|poutre|beton|resistance)\b/.test(
+    /\b(calcule|calcul|%\s|pour\s*cent|pourcent|somme|total|marge|benefice|benef|taux|x\s*\d|\d+\s*[\*x×]\s*\d+|formule|equation|poutre|beton|resistance|moyenne|tva|aire|perimetre|vitesse|convertis)\b/.test(
       n,
     ) || /\d[\d\s.,]{2,}\s*(cdf|usd|fc|franc|mm|mpa|knm)/.test(n)
   );
+}
+
+function extractConstraints(
+  message: string,
+  history: { role: "user" | "assistant"; content: string }[],
+) {
+  const blob = `${history
+    .slice(-4)
+    .map((item) => item.content)
+    .join(" ")} ${message}`;
+  const found: string[] = [];
+  const amounts = blob.match(/\d[\d\s.,]*\s*(?:cdf|usd|fc|%|km|kg|m|h)\b/gi) ?? [];
+  for (const item of amounts.slice(0, 6)) found.push(item.replace(/\s+/g, " ").trim());
+  const places =
+    blob.match(
+      /\b(kinshasa|lubumbashi|goma|bukavu|kisangani|kolwezi|matadi|kananga|gombe|limete|rdc|congo)\b/gi,
+    ) ?? [];
+  for (const item of places.slice(0, 3)) found.push(item);
+  if (/\b(budget|delai|demain|semaine|mois|whatsapp|mobile money|m-pesa|airtel|orange)\b/i.test(blob)) {
+    found.push("contrainte locale / délai / paiement");
+  }
+  return [...new Set(found)];
 }
 
 function isExpertAsk(n: string) {
@@ -95,15 +117,21 @@ export function okapiTurnBrief(
   const computed = computeFromMessage(message);
   const missing = missingCalcData(message);
 
+  const constraints = extractConstraints(message, history);
   const lines = [
     `\n\nINTELLIGENCE DE CE TOUR (interne — n’écris pas ces étapes, seulement la réponse):`,
-    `- Super intelligence: comprends → résous → vérifie → réponds. Première phrase = le résultat.`,
+    `- Super intelligence: extraire les contraintes → planifier → résoudre → recouper → répondre. Première phrase = le résultat.`,
     `- Identifie le besoin (chiffre, choix, texte, fait) puis réponds à ça, pas à côté.`,
+    `- Garde toutes les contraintes du message et de l’historique. N’en laisse tomber aucune.`,
     `- Preuve ensuite : nombre, unité, condition, ou la raison qui change le choix.`,
+    `- Recoupe le résultat avec les chiffres donnés. Si deux lectures existent, prends celle qui respecte les contraintes.`,
     `- Pas de ** gras, pas de titre #, pas de LaTeX. Texte brut.`,
     `- Sûr vs supposé: si RESEARCH GROUNDING contient le fait, affirme-le sans « à vérifier ». Ce doute seulement pour un point absent des sources. Ne l’invente pas.`,
     `- Si une donnée manque pour répondre juste, dis exactement ce qui manque. N’invente pas le chiffre.`,
   ];
+  if (constraints.length) {
+    lines.push(`- Contraintes repérées : ${constraints.join(" · ")}.`);
+  }
   if (follow) {
     lines.push(
       `- Suite: le sujet est déjà dans l’historique. Résous « ça », « et », « le prix », « pourquoi ». Ne demande pas de répéter le contexte.`,

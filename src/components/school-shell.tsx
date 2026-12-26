@@ -24,7 +24,7 @@ export type Active =
   | "settings";
 
 const items: Array<{ href: string; label: string; active: Active; icon: ReactNode }> = [
-  { href: "/school/dashboard", label: "Vue générale", active: "overview", icon: <House /> },
+  { href: "/#dashboard", label: "Tableau Okapi", active: "overview", icon: <House /> },
   { href: "/school/establishments", label: "Établissements", active: "establishments", icon: <School /> },
   { href: "/school/students", label: "Élèves", active: "students", icon: <Users /> },
   { href: "/school/teachers", label: "Enseignants", active: "teachers", icon: <Person /> },
@@ -36,7 +36,6 @@ const items: Array<{ href: string; label: string; active: Active; icon: ReactNod
   { href: "/school/cards", label: "Cartes FUNZA", active: "cards", icon: <Badge /> },
   { href: "/school/parents", label: "Parents", active: "parents", icon: <Family /> },
   { href: "/school/communication", label: "Communication", active: "communication", icon: <Megaphone /> },
-  { href: "/school/analytics", label: "FUNZA Pilotage", active: "analytics", icon: <Trend /> },
   { href: "/ai/teacher", label: "FUNZA Enseignant", active: "teacher-ai", icon: <Book /> },
   { href: "/school/settings", label: "Paramètres", active: "settings", icon: <Gear /> },
 ];

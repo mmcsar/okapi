@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { UserMenu } from "@/components/user-menu";
+import { FunzaPilotageBoard } from "@/components/funza-pilotage-board";
 import { funzaUrl } from "@/lib/funza";
 import type { OkapiProject } from "@/lib/supabase";
 
@@ -172,6 +173,8 @@ export function DashboardPanel({
               </button>
             ))}
           </section>
+
+          <FunzaPilotageBoard />
 
           <section className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
             <div className="rounded-[28px] border border-[rgba(245,197,66,0.28)] bg-white/70 p-5">

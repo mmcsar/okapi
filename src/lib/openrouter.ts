@@ -54,7 +54,7 @@ function isFreeModel(model: string) {
 /**
  * Effort chat — niveau Super intelligence.
  * Salutation : low (premier mot immédiat).
- * Question normale : medium. Calcul / droit / doc / stratégie : high, Pro = xhigh.
+ * Question normale : high. Calcul / droit / doc / stratégie : xhigh.
  */
 export function resolveChatReasoningEffort(opts: {
   engine: OkapiEngine;
@@ -65,15 +65,15 @@ export function resolveChatReasoningEffort(opts: {
   if (opts.greeting) return "low";
   const hard =
     opts.hard ||
-    /\b(calcule|calcul|combien|debug|corrige|architecture|juridique|contrat|refacto|poutre|beton|formule|strategie|preuve|explique|comment|pourquoi|exetat|dissertation)\b/i.test(
+    /\b(calcule|calcul|combien|debug|corrige|architecture|juridique|contrat|refacto|poutre|beton|formule|strategie|preuve|explique|comment|pourquoi|exetat|dissertation|moyenne|tva|equation)\b/i.test(
       opts.message
         .toLowerCase()
         .normalize("NFD")
         .replace(/\p{M}/gu, ""),
     );
-  if (opts.engine === "pro") return hard ? "xhigh" : "high";
-  if (hard) return "high";
-  return "medium";
+  if (opts.engine === "pro" || hard) return "xhigh";
+  if (opts.engine === "gpt" || opts.engine === "gemini") return "high";
+  return "high";
 }
 
 export function openRouterConfigured() {

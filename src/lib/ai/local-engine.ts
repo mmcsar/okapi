@@ -797,7 +797,7 @@ function tutorReply(message: string, profile: AiProfile, action: AiAction, sourc
     };
   }
 
-  const computed = computeFromMessage(message).find((hit) => hit.kind === "percent" || hit.kind === "arith");
+  const computed = computeFromMessage(message)[0];
   if (computed) {
     return {
       module: "tutor",

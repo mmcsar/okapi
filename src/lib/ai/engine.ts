@@ -151,17 +151,18 @@ function fastModel(route: FunzaLlmRoute) {
 }
 
 function funzaReasoningEffort(request: AiRequest) {
+  if (request.dialoguePhase) return "medium";
   const text = request.message.toLowerCase();
   if (
     request.action === "correct" ||
     request.action === "quiz" ||
     request.module === "exam" ||
     Boolean(request.attachment) ||
-    /\b(calcule|equation|équation|ohm|corrige|exetat|dissertation|pourquoi|preuve)\b/.test(text)
+    /\b(calcule|equation|équation|ohm|corrige|exetat|dissertation|pourquoi|preuve|moyenne|aire)\b/.test(text)
   ) {
-    return "high";
+    return "xhigh";
   }
-  return "medium";
+  return "high";
 }
 
 /** Même secours qu’Okapi Agent quand Opus n’a plus de crédit. */

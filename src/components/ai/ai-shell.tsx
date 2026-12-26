@@ -8,11 +8,10 @@ import { AccountAvatar } from "@/components/ai/account-avatar";
 import { clearAccount, funzaIsOpen, useFunzaAccount } from "@/lib/ai/account";
 
 const MAIN_NAV = [
-  { href: "/ai", label: "Mon Espace", icon: "cap" },
-  { href: "/ai/tutor", label: "FUNZA Tuteur", hint: "(Élève)", icon: "tutor" },
-  { href: "/ai/teacher", label: "FUNZA Enseignant", hint: "(Professeur)", icon: "teacher" },
-  { href: "/ai/exam", label: "FUNZA Examens", hint: "(Préparation)", icon: "exam" },
-  { href: "/ai/analytics", label: "FUNZA Pilotage", hint: "(Direction)", icon: "chart" },
+  { href: "/ai", label: "Mon Espace", icon: "cap", roles: ["student", "teacher", "parent", "director"] },
+  { href: "/ai/tutor", label: "FUNZA Tuteur", hint: "(Élève)", icon: "tutor", roles: ["student", "teacher", "parent", "director"] },
+  { href: "/ai/teacher", label: "FUNZA Enseignant", hint: "(Professeur)", icon: "teacher", roles: ["teacher", "director"] },
+  { href: "/ai/exam", label: "FUNZA Examens", hint: "(Préparation)", icon: "exam", roles: ["student", "teacher", "parent", "director"] },
 ];
 
 const SIDE_NAV = [
@@ -60,22 +59,25 @@ export function AiShell({
           ? "Parent"
           : "Élève";
   const identity = { name: account.fullName, role: `${roleLabel} · ${account.grade}` };
+  const mainNav = MAIN_NAV.filter((item) => item.roles.includes(account.role));
+  const dockCols =
+    mainNav.length >= 4 ? "grid-cols-4" : mainNav.length === 3 ? "grid-cols-3" : "grid-cols-2";
 
   return (
-    <div className="funza-app min-h-screen pb-[calc(4.75rem+var(--pwa-safe-bottom))] text-[#16325c] lg:pb-0">
+    <div className="funza-app flex h-dvh max-h-dvh flex-col overflow-hidden pb-[calc(4.75rem+var(--pwa-safe-bottom))] text-[#16325c] lg:pb-0">
       <div className="funza-aurora" aria-hidden>
         <span />
         <span />
         <span />
       </div>
-      <div className="mx-auto flex min-h-screen max-w-[1440px] gap-3 p-3">
-        <aside className="funza-aside hidden w-[248px] shrink-0 flex-col rounded-[28px] px-3 py-5 text-white lg:flex">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1440px] flex-1 gap-3 overflow-hidden p-3">
+        <aside className="funza-aside hidden min-h-0 w-[248px] shrink-0 flex-col overflow-y-auto rounded-[28px] px-3 py-5 text-white lg:flex">
           <div className="px-2 pb-5 text-center">
             <img src="/ai/logo.png" alt="FUNZA AI" className="funza-logo-float mx-auto h-auto w-[176px] object-contain" />
           </div>
 
           <nav className="space-y-1">
-            {MAIN_NAV.map((item) => {
+            {mainNav.map((item) => {
               const active = pathname === item.href || (item.href === "/ai" && pathname === "/ai/tutor");
               return (
                 <Link
@@ -119,14 +121,19 @@ export function AiShell({
               <p className="text-[12px] leading-snug text-white/80">Une éducation intelligente pour une RDC plus forte.</p>
             </div>
             <p className="mt-4 text-center text-sm font-black tracking-[0.18em] text-[#4da3ff]">MMC SARL</p>
+            {account.role === "director" ? (
+              <Link href="/#dashboard" className="mt-3 block text-center text-[11px] text-white/70 hover:text-white">
+                Tableau de bord Okapi
+              </Link>
+            ) : null}
             <Link href="/#funza" className="mt-3 block text-center text-[11px] text-white/50 hover:text-white">
               Retour à Okapi
             </Link>
           </div>
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="funza-header mb-3 flex items-center justify-between gap-2 rounded-[22px] px-3 py-3 sm:px-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <header className="funza-header mb-3 flex shrink-0 items-center justify-between gap-2 rounded-[22px] px-3 py-3 sm:px-4">
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <Link href="/ai" className="flex items-center gap-2 text-sm font-semibold text-[#1d6bff]">
                 <img src="/ai/logo.png" alt="FUNZA AI" className="h-10 w-auto object-contain lg:hidden" />
@@ -161,15 +168,15 @@ export function AiShell({
             </div>
           </header>
 
-          <div className={flush ? "funza-stage min-h-0 flex-1" : "funza-stage funza-card min-h-0 flex-1 rounded-[24px] p-4"}>
+          <div className={flush ? "funza-stage h-full min-h-0 flex-1 overflow-hidden" : "funza-stage funza-card min-h-0 flex-1 overflow-y-auto rounded-[24px] p-4"}>
             {children}
           </div>
         </div>
       </div>
 
       <nav className="funza-dock fixed inset-x-0 bottom-0 z-30 border-t border-white/10 px-2 pb-[var(--pwa-safe-bottom)] pt-2 text-white lg:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-5 gap-1">
-          {MAIN_NAV.map((item) => {
+        <div className={`mx-auto grid max-w-lg ${dockCols} gap-1`}>
+          {mainNav.map((item) => {
             const active = pathname === item.href || (item.href === "/ai" && pathname === "/ai/tutor");
             return (
               <Link

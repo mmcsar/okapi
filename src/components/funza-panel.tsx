@@ -64,6 +64,21 @@ export function FunzaPanel({ onBack }: FunzaPanelProps) {
               <p className="mt-1 text-sm text-okapi-ink/55">{module.text}</p>
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => window.location.assign("/#dashboard")}
+            className="rounded-[24px] border border-[var(--okapi-stroke)] bg-white/80 p-5 text-left transition hover:border-okapi-forest/30 hover:bg-white"
+          >
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-okapi-gold-deep">
+              Direction · MMC
+            </p>
+            <h2 className="mt-2 font-[family-name:var(--font-syne)] text-xl font-bold">
+              Tableau FUNZA
+            </h2>
+            <p className="mt-1 text-sm text-okapi-ink/55">
+              Les indicateurs de l&apos;école sont dans le tableau de bord Okapi.
+            </p>
+          </button>
         </div>
 
         <div className="mt-6 grid gap-3 md:grid-cols-2">
