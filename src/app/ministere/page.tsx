@@ -59,9 +59,6 @@ export default function MinistryPage() {
             </h1>
           </div>
           <div className="flex items-center gap-4">
-            <Link href="/mmc" className="text-sm font-semibold text-brand">
-              MMC SARL
-            </Link>
             <Link href="/" className="text-sm font-semibold text-muted">
               Retour
             </Link>

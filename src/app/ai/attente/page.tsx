@@ -12,7 +12,7 @@ export default function WaitingPage() {
 
   useEffect(() => {
     if (!ready) return;
-    if (!account) router.replace("/ai/signup");
+    if (!account) router.replace("/ai/login");
     if (funzaIsOpen(account)) router.replace("/ai");
   }, [account, ready, router]);
 
@@ -50,7 +50,7 @@ export default function WaitingPage() {
           className="mt-3 w-full text-sm font-semibold text-[#5b6f8f]"
           onClick={async () => {
             await clearAccount();
-            router.replace("/ai/signup");
+            router.replace("/ai/login");
           }}
         >
           Utiliser un autre compte

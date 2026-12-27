@@ -1,5 +1,5 @@
 /* Okapi PWA — APIs always network; HTML navigations network-first */
-const CACHE = "okapi-shell-v6";
+const CACHE = "okapi-shell-v7";
 const PRECACHE = [
   "/manifest.webmanifest",
   "/okapi-logo.png",
@@ -12,6 +12,7 @@ const PRECACHE = [
 function isSensitivePath(pathname) {
   return (
     pathname.startsWith("/admin") ||
+    pathname.startsWith("/mmc") ||
     pathname.startsWith("/auth") ||
     pathname.startsWith("/api/")
   );

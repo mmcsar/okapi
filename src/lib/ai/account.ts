@@ -78,6 +78,30 @@ export function avatarSrc(account: Pick<FunzaAccount, "hasPhoto" | "photoUpdated
   return `/api/account/avatar?v=${encodeURIComponent(account.photoUpdatedAt || "1")}`;
 }
 
+export async function loginAccount(input: {
+  fullName: string;
+  role: AiRole;
+  schoolId: string;
+  grade: string;
+}) {
+  const response = await fetch("/api/account/login", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fullName: input.fullName,
+      role: input.role,
+      schoolId: input.schoolId,
+      grade: input.grade,
+    }),
+  });
+  const data = (await response.json()) as { account?: FunzaAccount; error?: string };
+  if (!response.ok || !data.account) {
+    throw new Error(data.error || "Connexion impossible.");
+  }
+  return data.account;
+}
+
 export async function saveAccount(input: {
   fullName: string;
   role: AiRole;

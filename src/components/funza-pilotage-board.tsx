@@ -128,12 +128,6 @@ export function FunzaPilotageBoard() {
             >
               Connexion direction
             </a>
-            <a
-              href="/mmc"
-              className="rounded-2xl border border-[rgba(245,197,66,0.35)] bg-white/80 px-4 py-2 text-sm font-semibold text-okapi-ink/75"
-            >
-              Espace MMC
-            </a>
           </div>
         </div>
       ) : (

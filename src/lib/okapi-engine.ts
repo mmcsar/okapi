@@ -1,3 +1,5 @@
+import { notifyStorageKey, subscribeStorageKey } from "@/lib/browser-store";
+
 /** Moteurs Okapi — Flash/Pro inchangés. GPT et Gemini en plus. */
 
 export type OkapiEngine = "flash" | "pro" | "gpt" | "gemini";
@@ -57,9 +59,14 @@ export function getStoredEngine(): OkapiEngine {
   return isOkapiEngine(raw) ? raw : "flash";
 }
 
+export function subscribeStoredEngine(onStoreChange: () => void) {
+  return subscribeStorageKey(OKAPI_ENGINE_KEY, onStoreChange);
+}
+
 export function setStoredEngine(engine: OkapiEngine) {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(OKAPI_ENGINE_KEY, engine);
+  notifyStorageKey(OKAPI_ENGINE_KEY);
 }
 
 /** Resolve API `engine` body field. Inconnu → Flash (ne casse pas). */

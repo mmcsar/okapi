@@ -1,3 +1,5 @@
+import { notifyStorageKey, subscribeStorageKey } from "@/lib/browser-store";
+
 /** Detect if the user wants a live HTML app build / preview update. */
 
 /** Deux lanes produit : Conseiller (savoir/contenu) vs Créateur (apps → Studio). */
@@ -16,9 +18,14 @@ export function getStoredAgentLane(): OkapiAgentLane {
   return "conseil";
 }
 
+export function subscribeStoredAgentLane(onStoreChange: () => void) {
+  return subscribeStorageKey(LANE_STORAGE_KEY, onStoreChange);
+}
+
 export function setStoredAgentLane(lane: OkapiAgentLane) {
   try {
     localStorage.setItem(LANE_STORAGE_KEY, lane);
+    notifyStorageKey(LANE_STORAGE_KEY);
   } catch {
     /* ignore */
   }

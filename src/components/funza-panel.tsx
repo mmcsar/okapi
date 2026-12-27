@@ -89,13 +89,22 @@ export function FunzaPanel({ onBack }: FunzaPanelProps) {
             <p className="mt-1 text-sm text-okapi-ink/55">
               Pas de SMS. Tu crées le compte, MMC valide depuis le tableau de bord.
             </p>
-            <button
-              type="button"
-              onClick={() => openFunza("/ai/signup")}
-              className="okapi-gold-button mt-4 rounded-2xl px-4 py-2 text-sm font-semibold"
-            >
-              Demander l’accès
-            </button>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => openFunza("/ai/login")}
+                className="okapi-gold-button rounded-2xl px-4 py-2 text-sm font-semibold"
+              >
+                Se connecter
+              </button>
+              <button
+                type="button"
+                onClick={() => openFunza("/ai/signup")}
+                className="rounded-2xl border border-[var(--okapi-stroke)] bg-white px-4 py-2 text-sm font-semibold text-okapi-ink/80"
+              >
+                Demander l’accès
+              </button>
+            </div>
           </div>
           <div className="rounded-[24px] border border-[var(--okapi-stroke)] bg-okapi-mist/80 p-5">
             <h2 className="font-[family-name:var(--font-syne)] text-lg font-bold">

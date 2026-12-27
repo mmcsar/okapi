@@ -195,7 +195,10 @@ export default function SignupPage() {
         <button type="submit" disabled={busy} className="funza-btn funza-btn-primary mt-6 w-full rounded-2xl py-3 text-sm font-bold text-white disabled:opacity-60">
           {busy ? "Envoi..." : "Demander l’accès MMC"}
         </button>
-        <Link href="/#funza" className="mt-4 block text-center text-sm text-[#6d82a6]">
+        <Link href="/ai/login" className="mt-4 block text-center text-sm font-semibold text-[#1d6bff]">
+          J’ai déjà un compte · Se connecter
+        </Link>
+        <Link href="/#funza" className="mt-2 block text-center text-sm text-[#6d82a6]">
           Retour à Okapi
         </Link>
       </form>

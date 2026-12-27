@@ -278,9 +278,6 @@ export function CinematicHome() {
             </Link>
           </div>
           <nav className="mt-12 flex flex-wrap gap-x-5 gap-y-2 text-sm text-white/45" aria-label="Accès internes">
-            <Link href="/mmc" className="hover:text-white/80">
-              Super Admin
-            </Link>
             <Link href="/ministere" className="hover:text-white/80">
               Ministère
             </Link>

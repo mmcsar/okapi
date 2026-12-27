@@ -1,5 +1,3 @@
-import { StarField } from "@/components/star-field";
-
 /** Fond Okapi — ciel, savane et lumières. Aucun clic ici. */
 export function Atmosphere3d() {
   return (
@@ -25,7 +23,6 @@ export function Atmosphere3d() {
       </div>
       <div className="okapi-cinema-vignette" aria-hidden="true" />
       <div className="okapi-cinema-grain" aria-hidden="true" />
-      <StarField />
     </>
   );
 }

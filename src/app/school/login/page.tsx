@@ -20,7 +20,7 @@ export default function SchoolLoginPage() {
     try {
       const account = await fetchAccount();
       if (!account) {
-        router.replace("/ai/signup");
+        router.replace("/ai/login");
         return;
       }
       if (!funzaIsOpen(account)) {
@@ -79,8 +79,14 @@ export default function SchoolLoginPage() {
             {busy ? "Vérification…" : "Continuer"}
           </button>
           <Link
-            href="/ai/signup"
+            href="/ai/login"
             className="mt-4 block text-center text-sm font-semibold text-brand"
+          >
+            Se connecter à FUNZA
+          </Link>
+          <Link
+            href="/ai/signup"
+            className="mt-2 block text-center text-sm font-semibold text-brand"
           >
             Demander l’accès MMC
           </Link>

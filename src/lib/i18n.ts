@@ -1,3 +1,5 @@
+import { notifyStorageKey, subscribeStorageKey } from "@/lib/browser-store";
+
 export const OKAPI_LANG_KEY = "okapi_language";
 
 export const OKAPI_LANGUAGES = [
@@ -22,9 +24,14 @@ export function getStoredLanguage(): OkapiLangCode {
     : "auto";
 }
 
+export function subscribeStoredLanguage(onStoreChange: () => void) {
+  return subscribeStorageKey(OKAPI_LANG_KEY, onStoreChange);
+}
+
 export function setStoredLanguage(code: string) {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(OKAPI_LANG_KEY, code);
+  notifyStorageKey(OKAPI_LANG_KEY);
 }
 
 export function speechLocaleFor(code: string) {

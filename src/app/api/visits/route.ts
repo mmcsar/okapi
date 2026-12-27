@@ -16,9 +16,11 @@ export const runtime = "nodejs";
 
 const APP_PATHS = new Set([
   "home",
+  "dashboard",
   "studio",
   "projects",
   "automations",
+  "funza",
   "settings",
   "billing",
   "login",

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { subscribeNoop } from "@/lib/browser-store";
 import {
   getSpeechRecognitionCtor,
   isSpeechRecognitionSupported,
@@ -19,8 +20,16 @@ export function useOkapiAudio(
 ) {
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [supportedListen, setSupportedListen] = useState(isSpeechRecognitionSupported);
-  const [supportedSpeak, setSupportedSpeak] = useState(isSpeechSynthesisSupported);
+  const supportedListen = useSyncExternalStore(
+    subscribeNoop,
+    isSpeechRecognitionSupported,
+    () => false,
+  );
+  const supportedSpeak = useSyncExternalStore(
+    subscribeNoop,
+    isSpeechSynthesisSupported,
+    () => false,
+  );
   const [audioError, setAudioError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const onTranscriptRef = useRef(onTranscript);
@@ -54,6 +63,11 @@ export function useOkapiAudio(
         recognitionRef.current?.abort();
       };
     }
+
+    return () => {
+      stopSpeaking();
+      recognitionRef.current?.abort();
+    };
   }, []);
 
   const stopListen = useCallback(() => {

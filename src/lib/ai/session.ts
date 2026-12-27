@@ -198,6 +198,8 @@ export async function createAccount(input: {
   schoolId: string;
   grade: string;
 }): Promise<FunzaAccount> {
+  const existing = await findAccountForLogin(input);
+  if (existing) return existing;
   if (supabaseConfigured()) return createRemoteAccount(input);
   return createLocalAccount(input);
 }
@@ -234,6 +236,50 @@ export async function accountById(id: string) {
   const store = await readStore();
   const account = store.accounts.find((item) => item.id === id);
   return account ? normalizeAccount(account) : null;
+}
+
+function normalizeIdentity(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export async function findAccountsForLogin(input: {
+  fullName: string;
+  role: AiRole;
+  schoolId: string;
+  grade: string;
+}) {
+  const name = normalizeIdentity(input.fullName);
+  const grade = normalizeIdentity(input.grade);
+  const accounts = await listAccounts();
+  return accounts.filter(
+    (account) =>
+      normalizeIdentity(account.fullName) === name &&
+      account.role === input.role &&
+      account.schoolId === input.schoolId &&
+      normalizeIdentity(account.grade) === grade,
+  );
+}
+
+export async function findAccountForLogin(input: {
+  fullName: string;
+  role: AiRole;
+  schoolId: string;
+  grade: string;
+}) {
+  const matches = await findAccountsForLogin(input);
+  if (!matches.length) return null;
+  const active = matches.filter((account) => account.status === "active");
+  const pool = active.length ? active : matches;
+  return [...pool].sort((a, b) => {
+    const left = a.createdAt ? Date.parse(a.createdAt) : 0;
+    const right = b.createdAt ? Date.parse(b.createdAt) : 0;
+    return right - left;
+  })[0];
 }
 
 export async function listAccounts() {

@@ -55,14 +55,15 @@ export function proxy(request: NextRequest) {
 
   const res = NextResponse.next();
   applySecurityHeaders(res, {
-    isAdmin: pathname.startsWith("/admin"),
+    isAdmin: pathname.startsWith("/admin") || pathname.startsWith("/mmc"),
   });
 
   // Ne pas indexer les pages compte / callback
   if (
     pathname.startsWith("/auth") ||
     pathname.startsWith("/api/") ||
-    pathname.startsWith("/admin")
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/mmc")
   ) {
     res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
   }

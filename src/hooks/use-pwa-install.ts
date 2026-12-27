@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { subscribeNoop } from "@/lib/browser-store";
 
 export type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -25,13 +26,36 @@ function isIosSafari() {
   return iOS && webkit;
 }
 
+const pwaListeners = new Set<() => void>();
+let installedOverride = false;
+
+function subscribePwa(onStoreChange: () => void) {
+  pwaListeners.add(onStoreChange);
+  return () => {
+    pwaListeners.delete(onStoreChange);
+  };
+}
+
+function getInstalled() {
+  return installedOverride || isStandaloneDisplay();
+}
+
+function markInstalled() {
+  installedOverride = true;
+  pwaListeners.forEach((listener) => listener());
+}
+
 /** État PWA partagé : installée, prompt Chrome, ou aide iOS. */
 export function usePwaInstall() {
-  const [installed, setInstalled] = useState(isStandaloneDisplay);
+  const installed = useSyncExternalStore(
+    subscribePwa,
+    getInstalled,
+    () => false,
+  );
+  const iosHint = useSyncExternalStore(subscribeNoop, isIosSafari, () => false);
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(
     null,
   );
-  const [iosHint, setIosHint] = useState(isIosSafari);
 
   useEffect(() => {
     if (isStandaloneDisplay()) {
@@ -43,7 +67,7 @@ export function usePwaInstall() {
       setDeferred(e as BeforeInstallPromptEvent);
     }
     function onInstalled() {
-      setInstalled(true);
+      markInstalled();
       setDeferred(null);
     }
 

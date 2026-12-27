@@ -1,7 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import {
+  notifyStorageKey,
+  subscribeStorageKey,
+} from "@/lib/browser-store";
 import {
   DEFAULT_STUDIO_FILE_ID,
   STUDIO_GROUP_LABEL,
@@ -41,6 +45,32 @@ import {
 } from "@/lib/monaco-studio";
 import { readStudioStream } from "@/lib/studio-stream";
 import type { OnMount } from "@monaco-editor/react";
+
+const STUDIO_MODE_KEY = "okapi-studio-mode";
+
+function getStudioMode(): "simple" | "pro" {
+  if (typeof window === "undefined") return "simple";
+  try {
+    return window.localStorage.getItem(STUDIO_MODE_KEY) === "pro"
+      ? "pro"
+      : "simple";
+  } catch {
+    return "simple";
+  }
+}
+
+function subscribeStudioMode(onStoreChange: () => void) {
+  return subscribeStorageKey(STUDIO_MODE_KEY, onStoreChange);
+}
+
+function setStudioMode(mode: "simple" | "pro") {
+  try {
+    window.localStorage.setItem(STUDIO_MODE_KEY, mode);
+    notifyStorageKey(STUDIO_MODE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
 
 export type { StudioFileId } from "@/lib/studio-files";
 
@@ -316,15 +346,11 @@ export function OkapiStudio({
   /** Fichiers ouverts à la main (Ctrl+P) même encore vides. */
   const [pinnedIds, setPinnedIds] = useState<Set<StudioFileId>>(() => new Set());
   /** Simple = Agent + éditeur + Preview. Pro = IDE complet (explorer, terminal…). */
-  const [studioMode, setStudioMode] = useState<"simple" | "pro">(() => {
-    if (typeof window === "undefined") return "simple";
-    try {
-      const v = window.localStorage.getItem("okapi-studio-mode");
-      return v === "pro" ? "pro" : "simple";
-    } catch {
-      return "simple";
-    }
-  });
+  const studioMode = useSyncExternalStore(
+    subscribeStudioMode,
+    getStudioMode,
+    () => "simple" as const,
+  );
   /** Mobile-first : éditeur d’abord — explorer/terminal ouverts sur desktop (mode Pro). */
   const [explorerOpen, setExplorerOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(true);
@@ -518,14 +544,6 @@ export function OkapiStudio({
     },
     [],
   );
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem("okapi-studio-mode", studioMode);
-    } catch {
-      /* ignore */
-    }
-  }, [studioMode]);
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");

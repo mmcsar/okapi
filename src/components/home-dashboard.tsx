@@ -42,6 +42,7 @@ import { downloadTextFile, downloadProjectZip, slugifyFilename } from "@/lib/exp
 import {
   getStoredLanguage,
   speechLocaleFor,
+  subscribeStoredLanguage,
   ttsLocaleFor,
   type OkapiLangCode,
 } from "@/lib/i18n";
@@ -55,7 +56,7 @@ import {
   chatDeniedBuilder,
   getStoredAgentLane,
   setStoredAgentLane,
-  type OkapiAgentLane,
+  subscribeStoredAgentLane,
 } from "@/lib/intent";
 import { resolveGenerateMode, wantsLargeProject } from "@/lib/fullstack";
 import {
@@ -64,7 +65,7 @@ import {
   getStoredEngine,
   OKAPI_ENGINES,
   setStoredEngine,
-  type OkapiEngine,
+  subscribeStoredEngine,
 } from "@/lib/okapi-engine";
 import type { OkapiProject } from "@/lib/supabase";
 import type { OkapiArtifacts } from "@/lib/project-artifacts";
@@ -222,12 +223,20 @@ export function HomeDashboard({
   const [studioHandoffReady, setStudioHandoffReady] = useState(false);
   const [debugArmed, setDebugArmed] = useState(false);
   const [devMode, setDevMode] = useState(false);
-  const [engine, setEngine] = useState<OkapiEngine>(getStoredEngine);
+  const engine = useSyncExternalStore(
+    subscribeStoredEngine,
+    getStoredEngine,
+    () => "flash" as const,
+  );
   const [engineOpen, setEngineOpen] = useState(false);
   /** Abonnement actif → Pro autorisé. Invité / free → Flash seulement. */
   const [paidAccess, setPaidAccess] = useState(false);
   /** conseil = savoir/contenu (pas Studio) · creer = apps + handoff Studio */
-  const [agentLane, setAgentLane] = useState<OkapiAgentLane>(getStoredAgentLane);
+  const agentLane = useSyncExternalStore(
+    subscribeStoredAgentLane,
+    getStoredAgentLane,
+    () => "conseil" as const,
+  );
   const [projectId, setProjectId] = useState<string | null>(null);
   const [device, setDevice] = useState<"mobile" | "desktop">("mobile");
   const [voiceOut, setVoiceOut] = useState(false);
@@ -241,7 +250,11 @@ export function HomeDashboard({
   const [shareBusy, setShareBusy] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<string | null>(null);
   const [saveBusy, setSaveBusy] = useState(false);
-  const [language, setLanguage] = useState<OkapiLangCode>(getStoredLanguage);
+  const language = useSyncExternalStore(
+    subscribeStoredLanguage,
+    getStoredLanguage,
+    () => "auto" as const,
+  );
   // Stable on SSR + first paint to avoid hydration mismatch (Date differs server/client).
   const greeting = useSyncExternalStore(
     () => () => undefined,
@@ -393,22 +406,11 @@ export function HomeDashboard({
   }, [prompt]);
 
   useEffect(() => {
-    const sync = () => setLanguage(getStoredLanguage());
-    window.addEventListener("focus", sync);
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      window.removeEventListener("focus", sync);
-      document.removeEventListener("visibilitychange", sync);
-    };
-  }, []);
-
-  useEffect(() => {
     if (!user) {
       void Promise.resolve().then(() => setPaidAccess(false));
       const stored = getStoredEngine();
       if (engineRequiresPaid(stored)) {
         void Promise.resolve().then(() => {
-          setEngine("flash");
           setStoredEngine("flash");
         });
       }
@@ -427,7 +429,6 @@ export function HomeDashboard({
         if (!paid) {
           const stored = getStoredEngine();
           if (engineRequiresPaid(stored)) {
-            setEngine("flash");
             setStoredEngine("flash");
           }
         }
@@ -436,7 +437,6 @@ export function HomeDashboard({
           setPaidAccess(false);
           const stored = getStoredEngine();
           if (engineRequiresPaid(stored)) {
-            setEngine("flash");
             setStoredEngine("flash");
           }
         }
@@ -1278,7 +1278,6 @@ export function HomeDashboard({
     const docPayload = attachedDoc;
     // Image ou document → agent chat (pas le builder HTML).
     const activeLang = getStoredLanguage();
-    setLanguage(activeLang);
     const largeAsk =
       !imagePayload && !docPayload && wantsLargeProject(trimmed);
     const debug =
@@ -2612,7 +2611,6 @@ export function HomeDashboard({
               type="button"
               disabled={sending}
               onClick={() => {
-                setAgentLane("conseil");
                 setStoredAgentLane("conseil");
                 setStudioHandoffReady(false);
                 setDevMode(false);
@@ -2633,7 +2631,6 @@ export function HomeDashboard({
               type="button"
               disabled={sending}
               onClick={() => {
-                setAgentLane("creer");
                 setStoredAgentLane("creer");
               }}
               className={`min-w-0 flex-1 rounded-full px-3 text-[12px] font-semibold transition disabled:opacity-60 sm:flex-none sm:px-3.5 ${
@@ -2698,7 +2695,6 @@ export function HomeDashboard({
                             onNavigate?.("billing");
                             return;
                           }
-                          setEngine(item.id);
                           setStoredEngine(item.id);
                           setEngineOpen(false);
                         }}
@@ -3113,7 +3109,6 @@ export function HomeDashboard({
                           onNavigate?.("funza");
                           return;
                         }
-                        setAgentLane(starter.lane);
                         setStoredAgentLane(starter.lane);
                         if (starter.lane === "conseil") {
                           setStudioHandoffReady(false);

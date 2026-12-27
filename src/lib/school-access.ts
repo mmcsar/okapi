@@ -17,7 +17,7 @@ export function useFunzaSchoolGate() {
   useEffect(() => {
     if (!ready) return;
     if (!account) {
-      router.replace("/ai/signup");
+      router.replace("/ai/login");
       return;
     }
     if (!funzaIsOpen(account)) {

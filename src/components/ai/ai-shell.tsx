@@ -18,7 +18,7 @@ const SIDE_NAV = [
   { href: "/ai/profile", label: "Mon Profil", icon: "user" },
   { href: "/ai/settings", label: "Paramètres", icon: "gear" },
   { href: "/ai/help", label: "Aide", icon: "help" },
-  { href: "/ai/signup", label: "Déconnexion", icon: "logout" },
+  { href: "/ai/login", label: "Déconnexion", icon: "logout" },
 ];
 
 export function AiShell({
@@ -35,7 +35,7 @@ export function AiShell({
   const { account, ready } = useFunzaAccount();
 
   useEffect(() => {
-    if (ready && !account) router.replace("/ai/signup");
+    if (ready && !account) router.replace("/ai/login");
     if (ready && account && !funzaIsOpen(account)) router.replace("/ai/attente");
   }, [account, ready, router]);
 

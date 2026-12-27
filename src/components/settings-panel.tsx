@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { PwaInstallButton } from "@/components/pwa-install-button";
 import {
   getStoredLanguage,
   OKAPI_LANGUAGES,
   setStoredLanguage,
+  subscribeStoredLanguage,
 } from "@/lib/i18n";
 
 type SettingsPanelProps = {
@@ -22,11 +23,20 @@ export function SettingsPanel({
   const [name, setName] = useState("Christian");
   const [city, setCity] = useState("Kinshasa");
   const [email, setEmail] = useState("christian@okapi.cd");
-  const [language, setLanguage] = useState<ReturnType<typeof getStoredLanguage>>(getStoredLanguage);
+  const storedLanguage = useSyncExternalStore(
+    subscribeStoredLanguage,
+    getStoredLanguage,
+    () => "auto" as const,
+  );
+  const [draftLanguage, setDraftLanguage] = useState<
+    ReturnType<typeof getStoredLanguage> | null
+  >(null);
+  const language = draftLanguage ?? storedLanguage;
   const [saved, setSaved] = useState(false);
 
   function save() {
     setStoredLanguage(language);
+    setDraftLanguage(null);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2000);
   }
@@ -121,7 +131,11 @@ export function SettingsPanel({
                 </span>
                 <select
                   value={language}
-                  onChange={(e) => setLanguage(e.target.value as ReturnType<typeof getStoredLanguage>)}
+                  onChange={(e) =>
+                    setDraftLanguage(
+                      e.target.value as ReturnType<typeof getStoredLanguage>,
+                    )
+                  }
                   className="w-full rounded-2xl border border-[var(--okapi-stroke)] bg-white/90 px-4 py-2.5 text-sm outline-none focus:border-okapi-leaf/40"
                 >
                   {OKAPI_LANGUAGES.map((lang) => (
