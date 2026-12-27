@@ -479,7 +479,7 @@ export function TutorDesk() {
           {items.map((item) =>
             item.mine ? (
               <div key={item.id} className="funza-msg flex items-end justify-end gap-2">
-                <div className="funza-msg-mine max-w-[78%] rounded-[22px] rounded-br-md px-4 py-3 text-sm leading-relaxed text-[#16325c] shadow-sm">
+                <div className="funza-msg-mine max-w-[min(100%,22rem)] break-words rounded-[22px] rounded-br-md px-4 py-3 text-base leading-7 text-[#16325c] shadow-sm">
                   <p>{item.text}</p>
                   <p className="mt-1 text-right text-[11px] text-[#7b8eae]">{item.time} ✓</p>
                 </div>
@@ -488,7 +488,7 @@ export function TutorDesk() {
             ) : (
               <div key={item.id} className="funza-msg flex items-start gap-2">
                 <img src="/ai/robot.png" alt="" className="funza-robot h-11 w-11 rounded-full object-cover object-[center_18%]" />
-                <div className="funza-msg-bot max-w-[82%] rounded-[22px] rounded-tl-md bg-white px-4 py-3 text-sm leading-relaxed text-[#16325c]">
+                <div className="funza-msg-bot max-w-[min(100%,24rem)] break-words rounded-[22px] rounded-tl-md bg-white px-4 py-3 text-base leading-7 text-[#16325c]">
                   <p>{item.text}</p>
                   {item.reply?.formula ? (
                     <p className="mx-auto mt-3 w-fit rounded-xl bg-[#eef3fb] px-6 py-2 text-center text-lg font-semibold tracking-wide">
@@ -650,7 +650,7 @@ export function TutorDesk() {
           {busy ? (
             <div className="flex items-start gap-2" role="status" aria-live="polite">
               <img src="/ai/robot.png" alt="" className="h-11 w-11 rounded-full object-cover object-[center_18%] ring-2 ring-[#1d6bff]/30" />
-              <div className="funza-msg-bot rounded-[22px] rounded-tl-md bg-white px-4 py-3 text-sm text-[#16325c]">
+              <div className="funza-msg-bot rounded-[22px] rounded-tl-md bg-white px-4 py-3 text-base text-[#16325c]">
                 <p className="flex items-center gap-2 font-semibold">
                   FUNZA est en train de répondre
                   <FunzaTypingDots className="bg-[#1d6bff]" />
@@ -813,7 +813,7 @@ export function TutorDesk() {
         />
       </section>
 
-      <aside className="funza-stagger min-h-0 space-y-3 overflow-y-auto lg:min-w-[300px]">
+      <aside className="funza-stagger hidden min-h-0 space-y-3 overflow-y-auto lg:block lg:min-w-[300px]">
         <article className="funza-card rounded-[24px] p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold text-[#1d6bff]">Mes conversations</p>

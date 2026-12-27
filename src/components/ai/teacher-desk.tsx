@@ -421,7 +421,7 @@ export function TeacherDesk() {
                   onChange={(event) => updatePack({ title: event.target.value })}
                   className="w-full bg-transparent text-2xl font-bold outline-none"
                 />
-                <p className="mt-2 text-sm text-[#6d82a6]">{reply.reply}</p>
+                <p className="mt-2 break-words text-base leading-7 text-[#16325c]">{reply.reply}</p>
                 {reply.illustration ? (
                   <figure className="mt-4 overflow-hidden rounded-2xl bg-[#f4f7fd]">
                     <img src={reply.illustration.src} alt={reply.illustration.alt} className="block h-auto w-full" />

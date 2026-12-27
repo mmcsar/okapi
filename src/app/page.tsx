@@ -232,7 +232,7 @@ function HomeApp() {
         }`}
       >
         {!studioLayout ? (
-        <div className="flex flex-wrap items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 md:hidden">
           <button
             type="button"
             onClick={startNewProject}

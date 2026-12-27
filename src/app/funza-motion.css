@@ -302,6 +302,12 @@
   background: linear-gradient(180deg, #e4efff, #d3e4ff);
 }
 
+.funza-msg-bot,
+.funza-msg-mine {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .funza-msg-bot {
   box-shadow: 0 10px 24px rgba(16, 42, 90, 0.08);
 }

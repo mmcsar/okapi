@@ -87,7 +87,6 @@ export const viewport: Viewport = {
   ],
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: "cover",
 };
 
@@ -95,7 +94,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="fr"
-      data-star-mode="lumiere"
       className={`${manrope.variable} ${syne.variable} ${dmSans.variable} ${fraunces.variable} h-full antialiased`}
     >
       <body className="relative min-h-full font-sans text-okapi-ink">

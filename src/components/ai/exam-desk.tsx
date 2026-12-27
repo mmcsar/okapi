@@ -233,7 +233,7 @@ export function ExamDesk() {
         </div>
         {quizReply?.quiz ? (
           <div className="mt-4">
-            <p className="text-sm leading-relaxed">{quizReply.reply}</p>
+            <p className="break-words text-base leading-7">{quizReply.reply}</p>
             <QuizPanel
               quiz={quizReply.quiz}
               busy={quizBusy}

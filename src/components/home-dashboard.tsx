@@ -98,6 +98,32 @@ import {
 } from "@/lib/studio-files";
 import { coachNextStep } from "@/lib/okapi-intelligence";
 
+function ChatCopy({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+)/g);
+  return (
+    <div className="okapi-chat-copy">
+      {parts.map((part, index) => {
+        if (!/^https?:\/\//.test(part)) return <span key={index}>{part}</span>;
+        const href = part.replace(/[),.;:!?]+$/g, "");
+        const trail = part.slice(href.length);
+        return (
+          <span key={index}>
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className="okapi-chat-link"
+            >
+              {href}
+            </a>
+            {trail}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 type HomeDashboardProps = {
   section: string;
   resetKey?: number;
@@ -2413,9 +2439,11 @@ export function HomeDashboard({
                   <span />
                 </span>
               ) : msg.role === "assistant" ? (
-                assistantDisplayText(msg.content, isStreamingAssistant)
+                <ChatCopy
+                  text={assistantDisplayText(msg.content, isStreamingAssistant)}
+                />
               ) : (
-                msg.content
+                <ChatCopy text={msg.content} />
               )}
               {isStreamingAssistant &&
               msg.content.trim() &&
@@ -2574,7 +2602,7 @@ export function HomeDashboard({
               composerFormRef.current?.requestSubmit();
             }
           }}
-          rows={formSplit ? 2 : 3}
+          rows={formSplit || messages.length > 0 ? 2 : 3}
           placeholder={
             listening
               ? "Écoute… parle maintenant"
@@ -2596,7 +2624,7 @@ export function HomeDashboard({
                           ? "Modifie, debug, ou dis ce qu’il faut changer…"
                           : "App, site… ou « crée une image… »"
           }
-          className="max-h-[7.5rem] min-h-[56px] w-full resize-none overflow-y-auto bg-transparent px-2 py-2 text-base leading-relaxed outline-none placeholder:text-okapi-ink/38"
+          className="max-h-[7.5rem] min-h-[44px] w-full resize-none overflow-y-auto bg-transparent px-2 py-2 text-base leading-relaxed outline-none placeholder:text-okapi-ink/38 sm:min-h-[56px]"
         />
         {draftVoice ? (
           <p className="px-2 text-xs italic text-okapi-ink/45">{draftVoice}</p>
@@ -3072,7 +3100,7 @@ export function HomeDashboard({
                 ? "max-w-xl px-3 pb-2 pt-3"
                 : messages.length === 0
                   ? "max-w-2xl items-center justify-center px-4 py-8 text-center lg:px-8"
-                  : "max-w-2xl items-stretch px-4 py-6 text-left lg:px-8"
+                  : "max-w-2xl items-stretch px-3 py-3 text-left sm:px-4 sm:py-6 lg:px-8"
             }`}
           >
             {!split ? (
@@ -3146,7 +3174,7 @@ export function HomeDashboard({
             className={`okapi-composer-dock mx-auto w-full shrink-0 ${
               split
                 ? "max-w-xl border-t border-[var(--okapi-stroke)] bg-[rgba(248,250,248,0.96)] px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-2"
-                : "max-w-2xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8"
+                : "max-w-2xl px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8"
             }`}
           >
             {renderPromptForm(split)}
