@@ -40,6 +40,17 @@ export function isSpeechSynthesisSupported() {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
+/** Lecture possible : voix navigateur, ou audio neural Okapi via AudioContext. */
+export function isSpeakSupported() {
+  if (typeof window === "undefined") return false;
+  if (isSpeechSynthesisSupported()) return true;
+  return Boolean(
+    window.AudioContext ||
+      (window as Window & { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext,
+  );
+}
+
 const NATURAL_VOICE =
   /google|natural|neural|online|premium|enhanced|denise|henri|thomas|audrey|am[eé]lie|julie|charline|sylvie|virginie/i;
 const ROBOTIC_VOICE = /espeak|compact|hortense|zira|david|mark/i;

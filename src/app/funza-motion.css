@@ -58,6 +58,14 @@
   line-height: 1.6;
 }
 
+@media (max-width: 767px) {
+  .funza-msg-bot button {
+    min-height: 44px;
+    padding: 0.55rem 0.95rem;
+    font-size: 0.95rem;
+  }
+}
+
 .funza-app .funza-dock a,
 .funza-app .funza-dock a span {
   font-size: 0.9375rem;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { subscribeNoop } from "@/lib/browser-store";
 import {
   getSpeechRecognitionCtor,
+  isSpeakSupported,
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
   speakText,
@@ -27,7 +28,7 @@ export function useOkapiAudio(
   );
   const supportedSpeak = useSyncExternalStore(
     subscribeNoop,
-    isSpeechSynthesisSupported,
+    isSpeakSupported,
     () => false,
   );
   const [audioError, setAudioError] = useState<string | null>(null);

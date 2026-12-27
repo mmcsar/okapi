@@ -530,6 +530,15 @@ body::after {
   .okapi-composer textarea {
     min-height: 44px;
   }
+
+  .okapi-composer-foot {
+    min-height: 0;
+    margin-top: 0.35rem;
+  }
+
+  .okapi-composer-hint {
+    display: none;
+  }
 }
 
 .okapi-send-3d {
@@ -665,6 +674,16 @@ body::after {
   background: rgba(27, 79, 58, 0.08);
   color: var(--okapi-ink);
   transform: translateY(-1px);
+}
+
+@media (max-width: 767px) {
+  .okapi-chat-actions button,
+  .okapi-chat-listen {
+    min-height: 44px;
+    min-width: 5.5rem;
+    padding: 0.55rem 1rem;
+    font-size: 0.875rem;
+  }
 }
 
 .okapi-chat-bubble--enter {

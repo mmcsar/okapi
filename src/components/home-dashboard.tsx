@@ -2272,6 +2272,21 @@ export function HomeDashboard({
     (found, msg, index) => (msg.role === "user" ? index : found),
     -1,
   );
+  const lastAssistantSpeakText = (() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const msg = messages[i];
+      if (msg?.role !== "assistant") continue;
+      const text = assistantDisplayText(msg.content).trim();
+      if (!text) continue;
+      if (/^Okapi (réfléchit|analyse|debug|Flash|Pro|travaille)/i.test(text)) {
+        continue;
+      }
+      return text;
+    }
+    return "";
+  })();
+  const canSpeakLast =
+    supportedSpeak && Boolean(lastAssistantSpeakText) && !sending;
 
   const messageListBlock =
     messages.length > 0 ? (
@@ -2484,9 +2499,11 @@ export function HomeDashboard({
                   {canSpeak ? (
                     <button
                       type="button"
-                      onClick={() =>
-                        toggleSpeak(assistantDisplayText(msg.content))
-                      }
+                      className="okapi-chat-listen"
+                      onClick={() => {
+                        primeVoice();
+                        toggleSpeak(assistantDisplayText(msg.content));
+                      }}
                     >
                       {speaking ? "Stop audio" : "Écouter"}
                     </button>
@@ -2933,7 +2950,7 @@ export function HomeDashboard({
         </div>
       ) : (
         <p
-          className={`text-xs leading-5 text-okapi-ink/65 ${
+          className={`okapi-composer-hint text-xs leading-5 text-okapi-ink/65 ${
             messages.length === 0 && !formSplit ? "invisible" : ""
           }`}
         >
@@ -3005,6 +3022,20 @@ export function HomeDashboard({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+              {canSpeakLast ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    primeVoice();
+                    toggleSpeak(lastAssistantSpeakText);
+                  }}
+                  className="okapi-chat-listen rounded-lg border border-okapi-forest/25 bg-okapi-forest px-2.5 py-1.5 text-xs font-semibold text-white sm:hidden"
+                  title="Lire la dernière réponse"
+                  aria-label={speaking ? "Arrêter la lecture" : "Écouter la dernière réponse"}
+                >
+                  {speaking ? "Stop" : "Écouter"}
+                </button>
+              ) : null}
               {supportedSpeak ? (
                 <button
                   type="button"

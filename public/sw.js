@@ -1,5 +1,5 @@
 /* Okapi PWA — APIs always network; HTML navigations network-first */
-const CACHE = "okapi-shell-v7";
+const CACHE = "okapi-shell-v8";
 const PRECACHE = [
   "/manifest.webmanifest",
   "/okapi-logo.png",
