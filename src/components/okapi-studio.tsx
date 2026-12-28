@@ -1059,7 +1059,17 @@ export function OkapiStudio({
 
   /** Preview + diagnostic : ce qui empêche la page de tenir sur téléphone ou de s’afficher. */
   function debugBuild() {
-    bootOkapiDevServer({ force: Boolean(htmlRef.current?.trim()) });
+    const hasHtml = Boolean(htmlRef.current?.trim());
+    bootOkapiDevServer({ force: hasHtml });
+    if (!hasHtml) {
+      scheduleTerm(
+        420,
+        "debug build · app.html manquant — génère d’abord un projet avec l’Agent.",
+        "err",
+      );
+      openTerminal("terminal");
+      return;
+    }
     const problems = analyzeStudioProblems({
       html: htmlRef.current,
       react,

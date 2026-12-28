@@ -58,6 +58,7 @@ import {
   setStoredAgentLane,
   subscribeStoredAgentLane,
 } from "@/lib/intent";
+import { stripUnsolicitedProof, wantsProof } from "@/lib/okapi-reasoning";
 import { resolveGenerateMode, wantsLargeProject } from "@/lib/fullstack";
 import {
   engineRequiresPaid,
@@ -97,6 +98,38 @@ import {
   type StudioFileId,
 } from "@/lib/studio-files";
 import { coachNextStep } from "@/lib/okapi-intelligence";
+
+type ChatSource = { title: string; url: string };
+
+function askedProofBefore(
+  list: { role: "user" | "assistant"; content: string }[],
+  assistantIndex: number,
+) {
+  for (let j = assistantIndex - 1; j >= 0; j -= 1) {
+    if (list[j]?.role === "user") return wantsProof(list[j].content);
+  }
+  return false;
+}
+
+function parseChatSources(header: string | null): ChatSource[] {
+  if (!header) return [];
+  try {
+    const parsed = JSON.parse(decodeURIComponent(header)) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => {
+        if (!item || typeof item !== "object") return null;
+        const title = String((item as { title?: unknown }).title ?? "").trim();
+        const url = String((item as { url?: unknown }).url ?? "").trim();
+        if (!title || !/^https?:\/\//i.test(url)) return null;
+        return { title: title.slice(0, 120), url };
+      })
+      .filter((item): item is ChatSource => Boolean(item))
+      .slice(0, 5);
+  } catch {
+    return [];
+  }
+}
 
 function ChatCopy({ text }: { text: string }) {
   const parts = text.split(/(https?:\/\/[^\s]+)/g);
@@ -216,6 +249,7 @@ export function HomeDashboard({
       imageFallbacks?: string[];
       videoUrl?: string;
       calendar?: CalendarPayload;
+      sources?: ChatSource[];
     }[]
   >([]);
   const [sending, setSending] = useState(false);
@@ -666,6 +700,7 @@ export function HomeDashboard({
           role: event.role,
           content: event.text,
           ...(event.calendar ? { calendar: event.calendar } : {}),
+          ...(event.sources?.length ? { sources: event.sources } : {}),
         }));
       if (goStudio) {
         setStudioFocusKey((k) => k + 1);
@@ -724,6 +759,7 @@ export function HomeDashboard({
         role: message.role,
         text: message.content,
         ...(message.calendar ? { calendar: message.calendar } : {}),
+        ...(message.sources?.length ? { sources: message.sources } : {}),
       }));
     if (!events.length && !artifact) return;
     writeSessionMemory({ events, artifact });
@@ -1424,7 +1460,7 @@ export function HomeDashboard({
       content: string,
       imageUrl?: string,
       imageFallbacks?: string[],
-      opts?: { live?: boolean },
+      opts?: { live?: boolean; sources?: ChatSource[] },
     ) => {
       if (opts?.live) {
         setMessages((prev) => {
@@ -1438,6 +1474,11 @@ export function HomeDashboard({
               ? { imageFallbacks: last.imageFallbacks }
               : {}),
             ...(last?.calendar ? { calendar: last.calendar } : {}),
+            ...(opts.sources?.length
+              ? { sources: opts.sources }
+              : last?.sources?.length
+                ? { sources: last.sources }
+                : {}),
           };
           return next;
         });
@@ -1468,6 +1509,7 @@ export function HomeDashboard({
           ...(finalUrl ? { imageUrl: finalUrl } : {}),
           ...(imageFallbacks?.length ? { imageFallbacks } : {}),
           ...(calendar ? { calendar } : {}),
+          ...(opts?.sources?.length ? { sources: opts.sources } : {}),
         };
         return next;
       });
@@ -1641,6 +1683,7 @@ export function HomeDashboard({
 
         const decoder = new TextDecoder();
         let answer = "";
+        let sourceRes = res;
         for (let attempt = 0; attempt < 2; attempt++) {
           const attemptRes =
             attempt === 0
@@ -1687,6 +1730,7 @@ export function HomeDashboard({
             }
             break;
           }
+          sourceRes = attemptRes;
           const reader = attemptRes.body.getReader();
           answer = "";
           let pendingAnswer = "";
@@ -1703,6 +1747,9 @@ export function HomeDashboard({
               answer += chunk;
             }
             pendingAnswer = stripModelSafetyFooter(answer) || "…";
+            if (!wantsProof(trimmed)) {
+              pendingAnswer = stripUnsolicitedProof(pendingAnswer) || pendingAnswer;
+            }
             if (!painted) {
               painted = true;
               setAssistant(pendingAnswer, undefined, undefined, { live: true });
@@ -1727,6 +1774,9 @@ export function HomeDashboard({
             dedupeRepeatedAssistantText(stripModelSafetyFooter(answer)),
           ),
         );
+        if (!wantsProof(trimmed)) {
+          finalAnswer = stripUnsolicitedProof(finalAnswer);
+        }
         if (
           /\[Erreur Okapi\]|no credits|platform\.openai|OPENAI_API_KEY|insufficient_quota|429 You/i.test(
             finalAnswer,
@@ -1929,7 +1979,9 @@ export function HomeDashboard({
             "Le constructeur Okapi est prêt. Envoie : « Crée une app boutique Kinshasa : catalogue, stock, panier, WhatsApp + Mobile Money, prix CDF. »";
         }
 
-        setAssistant(finalAnswer);
+        setAssistant(finalAnswer, undefined, undefined, {
+          sources: parseChatSources(sourceRes.headers.get("X-Okapi-Sources")),
+        });
         // Ne jamais remonter toute la réponse sous le composeur (doublon UI).
         setStatus(
           /temporairement indisponible\. Recharge la page|crédit IA Okapi est épuisé|très sollicité/i.test(
@@ -2291,7 +2343,7 @@ export function HomeDashboard({
   const messageListBlock =
     messages.length > 0 ? (
       <div
-        className={`okapi-chat-thread flex w-full flex-col gap-4 text-left ${split ? "" : "max-w-2xl"}`}
+        className={`okapi-chat-thread mx-auto flex w-full flex-col gap-7 text-left ${split ? "" : "max-w-[min(100%,48rem)]"}`}
       >
         {messages.map((msg, i) => {
           const isStreamingAssistant =
@@ -2319,14 +2371,14 @@ export function HomeDashboard({
           return (
             <div
               key={`${msg.role}-${i}`}
-              className={`okapi-chat-bubble rounded-[22px] px-4 py-3.5 whitespace-pre-wrap sm:px-5 sm:py-4 ${
+              className={`okapi-chat-bubble whitespace-pre-wrap ${
                 isStreamingAssistant
                   ? "okapi-chat-bubble--streaming"
                   : "okapi-chat-bubble--enter"
               } ${
                 msg.role === "user"
-                  ? "okapi-chat-bubble--user ml-auto max-w-[min(100%,34rem)] text-[15px] leading-relaxed"
-                  : "okapi-chat-bubble--assistant max-w-[min(100%,44rem)] text-base leading-7 sm:text-[17px] sm:leading-8"
+                  ? "okapi-chat-bubble--user ml-auto max-w-[min(88%,32rem)] rounded-[22px] px-4 py-3 text-[15px] leading-relaxed"
+                  : "okapi-chat-bubble--assistant max-w-full px-0.5 py-1 text-[16px] leading-7 sm:text-[17px] sm:leading-8"
               }`}
               style={{ animationDelay: `${Math.min(i, 8) * 0.04}s` }}
             >
@@ -2469,6 +2521,28 @@ export function HomeDashboard({
                   …
                 </span>
               ) : null}
+              {msg.role === "assistant" &&
+              !isStreamingAssistant &&
+              msg.sources?.length &&
+              askedProofBefore(messages, i) ? (
+                <div className="mt-2.5 rounded-xl border border-[var(--okapi-stroke)] bg-white/70 px-3 py-2">
+                  <p className="text-[11px] font-semibold text-okapi-forest">Sources</p>
+                  <ul className="mt-1 space-y-1">
+                    {msg.sources.map((source) => (
+                      <li key={source.url}>
+                        <a
+                          href={source.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[12px] text-okapi-ink/80 underline-offset-2 hover:underline"
+                        >
+                          {source.title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               {canCopy || canSpeak ? (
                 <div className="okapi-chat-actions mt-2 flex flex-wrap items-center gap-1.5">
                   {canCopy ? (
@@ -2539,7 +2613,7 @@ export function HomeDashboard({
       ref={composerFormRef}
       onSubmit={onSubmit}
       className={`okapi-composer w-full ${extraClass} ${
-        formSplit ? "" : "max-w-2xl"
+        formSplit ? "" : "max-w-[min(100%,48rem)]"
       }`}
     >
       <div className="okapi-composer-shell">
@@ -2619,7 +2693,7 @@ export function HomeDashboard({
               composerFormRef.current?.requestSubmit();
             }
           }}
-          rows={formSplit || messages.length > 0 ? 2 : 3}
+          rows={formSplit || messages.length > 0 ? 1 : 2}
           placeholder={
             listening
               ? "Écoute… parle maintenant"
@@ -2641,14 +2715,14 @@ export function HomeDashboard({
                           ? "Modifie, debug, ou dis ce qu’il faut changer…"
                           : "App, site… ou « crée une image… »"
           }
-          className="max-h-[7.5rem] min-h-[44px] w-full resize-none overflow-y-auto bg-transparent px-2 py-2 text-base leading-relaxed outline-none placeholder:text-okapi-ink/38 sm:min-h-[56px]"
+          className="max-h-[7.5rem] min-h-[44px] w-full resize-none overflow-y-auto bg-transparent px-2 py-2 text-base leading-relaxed outline-none placeholder:text-okapi-ink/38"
         />
         {draftVoice ? (
           <p className="px-2 text-xs italic text-okapi-ink/45">{draftVoice}</p>
         ) : null}
-        <div className="mt-1 flex flex-col gap-1.5">
+        <div className="mt-1 flex flex-col gap-1.5 lg:flex-row lg:items-center lg:gap-2">
           <div
-            className="inline-flex h-10 w-full items-stretch rounded-full border border-[var(--okapi-stroke)] bg-white/70 p-0.5 sm:w-auto sm:self-start"
+            className="inline-flex h-9 w-full items-stretch rounded-full border border-[var(--okapi-stroke)] bg-white/70 p-0.5 lg:w-auto lg:shrink-0"
             role="group"
             aria-label="Mode agent"
           >
@@ -2661,7 +2735,7 @@ export function HomeDashboard({
                 setDevMode(false);
                 onNavigate?.("home");
               }}
-              className={`min-w-0 flex-1 rounded-full px-3 text-[12px] font-semibold transition disabled:opacity-60 sm:flex-none sm:px-3.5 ${
+              className={`min-w-0 flex-1 rounded-full px-3 text-[12px] font-semibold transition disabled:opacity-60 lg:flex-none lg:px-3.5 ${
                 agentLane === "conseil"
                   ? "okapi-lane-on"
                   : "text-okapi-ink/50 hover:text-okapi-ink"
@@ -2678,7 +2752,7 @@ export function HomeDashboard({
               onClick={() => {
                 setStoredAgentLane("creer");
               }}
-              className={`min-w-0 flex-1 rounded-full px-3 text-[12px] font-semibold transition disabled:opacity-60 sm:flex-none sm:px-3.5 ${
+              className={`min-w-0 flex-1 rounded-full px-3 text-[12px] font-semibold transition disabled:opacity-60 lg:flex-none lg:px-3.5 ${
                 agentLane === "creer"
                   ? "okapi-gold-button shadow-sm"
                   : "text-okapi-ink/50 hover:text-okapi-ink"
@@ -2691,7 +2765,7 @@ export function HomeDashboard({
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <input
               ref={fileInputRef}
@@ -2923,7 +2997,7 @@ export function HomeDashboard({
           </div>
         </div>
       </div>
-      <div className="okapi-composer-foot mt-2 min-h-[2.75rem]">
+      <div className="okapi-composer-foot mt-1.5 min-h-0">
       {audioError ? (
         <p className="text-xs text-okapi-amber-deep">{audioError}</p>
       ) : status ? (
@@ -2948,7 +3022,7 @@ export function HomeDashboard({
             </button>
           ) : null}
         </div>
-      ) : (
+      ) : messages.length > 0 && !formSplit ? null : (
         <p
           className={`okapi-composer-hint text-xs leading-5 text-okapi-ink/65 ${
             messages.length === 0 && !formSplit ? "invisible" : ""
@@ -3130,8 +3204,8 @@ export function HomeDashboard({
               split
                 ? "max-w-xl px-3 pb-2 pt-3"
                 : messages.length === 0
-                  ? "max-w-2xl items-center justify-center px-4 py-8 text-center lg:px-8"
-                  : "max-w-2xl items-stretch px-3 py-3 text-left sm:px-4 sm:py-6 lg:px-8"
+                  ? "max-w-[min(100%,56rem)] items-center justify-center px-4 py-8 text-center lg:px-8"
+                  : "max-w-[min(100%,48rem)] items-stretch px-4 py-4 text-left sm:px-6 sm:py-6"
             }`}
           >
             {!split ? (
@@ -3196,7 +3270,7 @@ export function HomeDashboard({
             )}
 
             {messageListBlock ? (
-              <div className={`w-full ${split ? "" : "max-w-2xl"}`}>
+              <div className={`w-full ${split ? "" : "mx-auto max-w-[min(100%,48rem)]"}`}>
                 {messageListBlock}
               </div>
             ) : null}
@@ -3205,7 +3279,7 @@ export function HomeDashboard({
             className={`okapi-composer-dock mx-auto w-full shrink-0 ${
               split
                 ? "max-w-xl border-t border-[var(--okapi-stroke)] bg-[rgba(248,250,248,0.96)] px-3 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-2"
-                : "max-w-2xl px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8"
+                : "max-w-[min(100%,48rem)] px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
             }`}
           >
             {renderPromptForm(split)}

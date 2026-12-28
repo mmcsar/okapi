@@ -14,6 +14,33 @@ const SYNONYMS: Record<string, string[]> = {
   biologie: ["biologie", "cellule", "photosynthese", "noyau"],
 };
 
+const STOP = new Set([
+  "explique",
+  "comment",
+  "faire",
+  "quoi",
+  "dans",
+  "pour",
+  "avec",
+  "cette",
+  "plus",
+  "moins",
+  "aide",
+  "peux",
+  "veux",
+  "moi",
+  "une",
+  "des",
+  "les",
+  "est",
+  "sur",
+  "pas",
+  "que",
+  "qui",
+]);
+
+const MIN_SCORE = 3;
+
 function normalize(text: string) {
   return text
     .toLowerCase()
@@ -25,7 +52,7 @@ function normalize(text: string) {
 function tokens(text: string) {
   return normalize(text)
     .split(/\s+/)
-    .filter((token) => token.length > 2);
+    .filter((token) => token.length > 2 && !STOP.has(token));
 }
 
 function expandTokens(queryTokens: string[]) {
@@ -40,15 +67,17 @@ function expandTokens(queryTokens: string[]) {
 
 function scoreChunk(chunk: CurriculumChunk, queryTokens: string[], query: string, subject?: string, grade?: string) {
   const hay = normalize(`${chunk.title} ${chunk.subject} ${chunk.grade} ${chunk.tags.join(" ")} ${chunk.content}`);
-  let score = 0;
+  let lexical = 0;
   for (const token of queryTokens) {
-    if (hay.includes(token)) score += chunk.tags.includes(token) ? 3 : 1;
+    if (hay.includes(token)) lexical += chunk.tags.includes(token) ? 3 : 1;
   }
   const title = normalize(chunk.title);
-  if (title && normalize(query).includes(title)) score += 8;
+  if (title && normalize(query).includes(title)) lexical += 8;
   for (const tag of chunk.tags) {
-    if (queryTokens.includes(normalize(tag))) score += 2;
+    if (queryTokens.includes(normalize(tag))) lexical += 2;
   }
+  if (lexical <= 0) return 0;
+  let score = lexical;
   if (subject && normalize(chunk.subject).includes(normalize(subject))) score += 4;
   if (grade && normalize(chunk.grade).includes(normalize(grade).slice(0, 4))) score += 2;
   return score;
@@ -64,28 +93,22 @@ export function searchCurriculum(
 ): RagHit[] {
   const library = CURRICULUM.filter((chunk) => visibleToSchool(chunk, opts?.schoolId));
   const queryTokens = expandTokens(tokens(query));
-  const ranked = library
+  if (!queryTokens.length) return [];
+
+  return library
     .map((chunk) => ({
       chunk,
       score: scoreChunk(chunk, queryTokens, query, opts?.subject, opts?.grade),
     }))
-    .filter((row) => row.score > 0)
+    .filter((row) => row.score >= MIN_SCORE)
     .sort((a, b) => b.score - a.score)
-    .slice(0, opts?.limit ?? 6);
-
-  const fallback = ranked.length
-    ? ranked
-    : library
-        .filter((chunk) => !opts?.subject || chunk.subject === opts.subject)
-        .slice(0, 2)
-        .map((chunk) => ({ chunk, score: 1 }));
-
-  return fallback.map(({ chunk, score }) => ({
-    id: chunk.id,
-    title: chunk.title,
-    subject: chunk.subject,
-    grade: chunk.grade,
-    excerpt: chunk.content,
-    score,
-  }));
+    .slice(0, opts?.limit ?? 6)
+    .map(({ chunk, score }) => ({
+      id: chunk.id,
+      title: chunk.title,
+      subject: chunk.subject,
+      grade: chunk.grade,
+      excerpt: chunk.content,
+      score,
+    }));
 }

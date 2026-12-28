@@ -12,11 +12,32 @@ export type SessionCalendar = {
   holidays: boolean;
 };
 
+export type SessionSource = {
+  title: string;
+  url: string;
+};
+
 export type SessionTurn = {
   role: "user" | "assistant";
   text: string;
   calendar?: SessionCalendar;
+  sources?: SessionSource[];
 };
+
+function cleanSources(value: unknown): SessionSource[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const sources = value
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const title = String((item as { title?: unknown }).title ?? "").trim();
+      const url = String((item as { url?: unknown }).url ?? "").trim();
+      if (!title || !/^https?:\/\//i.test(url)) return null;
+      return { title: title.slice(0, 120), url };
+    })
+    .filter((item): item is SessionSource => Boolean(item))
+    .slice(0, 5);
+  return sources.length ? sources : undefined;
+}
 
 function cleanCalendar(value: unknown): SessionCalendar | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -78,9 +99,13 @@ export function readSessionMemory(): SessionMemory | null {
       .slice(-MAX_EVENTS)
       .map((event) => {
         const calendar = cleanCalendar(event.calendar);
-        return calendar
-          ? { role: event.role, text: event.text, calendar }
-          : { role: event.role, text: event.text };
+        const sources = cleanSources(event.sources);
+        return {
+          role: event.role,
+          text: event.text,
+          ...(calendar ? { calendar } : {}),
+          ...(sources ? { sources } : {}),
+        };
       });
     return parsed;
   } catch {
@@ -98,11 +123,13 @@ export function writeSessionMemory(input: {
     .slice(-MAX_EVENTS)
     .map((event) => {
       const calendar = cleanCalendar(event.calendar);
+      const sources = cleanSources(event.sources);
       const turn: SessionTurn = {
         role: event.role,
         text: event.text.slice(0, MAX_TURN),
       };
       if (calendar) turn.calendar = calendar;
+      if (sources) turn.sources = sources;
       return turn;
     });
   let artifact = input.artifact;

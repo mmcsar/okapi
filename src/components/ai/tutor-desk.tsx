@@ -576,6 +576,18 @@ export function TutorDesk() {
                       ) : null}
                     </div>
                   ) : null}
+                  {item.reply?.sources?.length ? (
+                    <div className="mt-3 rounded-2xl bg-[#f4f7fd] px-3 py-2">
+                      <p className="text-xs font-bold text-[#16325c]">Fiches utilisées</p>
+                      <ul className="mt-1 space-y-1">
+                        {item.reply.sources.slice(0, 3).map((source) => (
+                          <li key={source.id} className="text-xs text-[#3d5278]">
+                            {source.title} · {source.subject} · {source.grade}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                   {item.reply?.disclaimer ? <p className="mt-3 text-xs text-[#6d82a6]">{item.reply.disclaimer}</p> : null}
                   {item.reply ? (
                     <>

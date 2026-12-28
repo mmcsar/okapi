@@ -194,6 +194,12 @@ export function formatFunzaChatReply(reply: AiReply, guest: boolean) {
     if (reply.correction) {
       lines.push("", `Correction : ${reply.correction.verdict} (${reply.correction.score})`);
     }
+    if (reply.sources?.length) {
+      lines.push("", "Fiches :");
+      reply.sources.slice(0, 3).forEach((source) => {
+        lines.push(`- ${source.title} · ${source.subject} · ${source.grade}`);
+      });
+    }
     if (reply.illustration) {
       lines.push("", "Une illustration de la leçon est prête dans FUNZA.");
     }

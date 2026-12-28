@@ -75,6 +75,47 @@ function isExpertAsk(n: string) {
   );
 }
 
+/** La personne demande explicitement la preuve, la source, ou d’où vient le fait. */
+export function wantsProof(message: string): boolean {
+  const n = normalize(message);
+  if (!n) return false;
+  if (/\b(preuve|preuves|prouver)\b/.test(n)) return true;
+  if (/\bprouve[- ]?(le|la|moi|nous)?\b/.test(n)) return true;
+  if (
+    /\b(d ou (tu |vous |ca |cela )?(sors|sort|vient|tiens)|d ou ca sort|sur quoi tu te bases|d apres quoi)\b/.test(
+      n,
+    )
+  ) {
+    return true;
+  }
+  if (/\bcomment (tu |vous )?(le |la )?sais\b/.test(n)) return true;
+  if (
+    /\b((montre|donne|cite|quelle est|quelles sont|ta |tes ).{0,28}(preuve|preuves|source|sources|citation|citations))\b/.test(
+      n,
+    )
+  ) {
+    return true;
+  }
+  if (/\b(justifie|justification|ta source|tes sources)\b/.test(n)) return true;
+  return false;
+}
+
+/** Enlève la preuve non demandée (paragraphe Preuve, URL collée, « l’extrait indique »). */
+export function stripUnsolicitedProof(text: string): string {
+  const original = text.replace(/\r\n/g, "\n").trim();
+  if (!original) return original;
+  let t = original;
+  t = t.replace(/(^|\n)[ \t]*(preuve|preuves|source|sources)\s*[:：][^\n]*/gi, "$1");
+  t = t.replace(/\s*\(\s*sources?\s*:\s*https?:\/\/[^\s)]+\s*\)/gi, "");
+  t = t.replace(/\s*sources?\s*:\s*https?:\/\/[^\s)]+/gi, "");
+  t = t.replace(
+    /(^|\n)[^\n]*\b(l['’]extrait indique|selon l['’]extrait|d['’]apres l['’]extrait)\b[^\n]*/gi,
+    "$1",
+  );
+  t = t.replace(/\n{3,}/g, "\n\n").trim();
+  return t || original;
+}
+
 function clipTurn(text: string, max = 420) {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > max ? `${clean.slice(0, max)}…` : clean;
@@ -116,6 +157,7 @@ export function okapiTurnBrief(
   const deep = decision || calc || expert || follow;
   const computed = computeFromMessage(message);
   const missing = missingCalcData(message);
+  const proofAsked = wantsProof(message);
 
   const constraints = extractConstraints(message, history);
   const lines = [
@@ -123,7 +165,10 @@ export function okapiTurnBrief(
     `- Super intelligence: extraire les contraintes → planifier → résoudre → recouper → répondre. Première phrase = le résultat.`,
     `- Identifie le besoin (chiffre, choix, texte, fait) puis réponds à ça, pas à côté.`,
     `- Garde toutes les contraintes du message et de l’historique. N’en laisse tomber aucune.`,
-    `- Preuve ensuite : nombre, unité, condition, ou la raison qui change le choix.`,
+    proofAsked
+      ? `- La personne demande la preuve. Après le résultat, donne la preuve courte : chiffre, extrait, ou source.`
+      : `- N’écris pas de preuve, pas de « Preuve : », pas d’URL, pas « l’extrait indique ». Réponds au fait. La preuve seulement si on la demande.`,
+    `- Si un calcul ou un choix le demande, garde le nombre, l’unité, la condition, ou la raison qui change le choix — sans coller une source.`,
     `- Recoupe le résultat avec les chiffres donnés. Si deux lectures existent, prends celle qui respecte les contraintes.`,
     `- Pas de ** gras, pas de titre #, pas de LaTeX. Texte brut.`,
     `- Sûr vs supposé: si RESEARCH GROUNDING contient le fait, affirme-le sans « à vérifier ». Ce doute seulement pour un point absent des sources. Ne l’invente pas.`,

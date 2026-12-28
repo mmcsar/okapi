@@ -1,17 +1,26 @@
 /**
  * Ancrage recherche — sources publiques pour réponses exactes (Conseiller).
- * Priorité RDC : Radio Okapi + Actualite.cd + Wikipedia FR + DuckDuckGo.
+ * Savoir : Wikipedia FR (requête reformulée + lecture de page) puis DuckDuckGo.
+ * Actu : Radio Okapi + Actualite.cd, seulement si l’utilisateur demande l’actualité.
  * Pas d’invention : le modèle doit s’appuyer sur le contexte injecté.
  */
 
 import { honestyClosing } from "@/lib/i18n";
 
+export type ResearchSnippet = { title: string; text: string; url?: string };
+
 export type ResearchPacket = {
   ok: boolean;
   query: string;
-  snippets: { title: string; text: string; url?: string }[];
+  snippets: ResearchSnippet[];
   note: string;
 };
+
+export type ResearchSourceLink = { title: string; url: string };
+
+const FETCH_MS = 2_200;
+const BUDGET_MS = 4_000;
+const SECOND_HOP_MS = 3_500;
 
 function cleanQuery(q: string) {
   return q
@@ -48,68 +57,137 @@ function wantsFactQuestion(message: string) {
   );
 }
 
-/** Oriente la requête vers le contexte RDC sans inventer de faits. */
-function shapeQuery(query: string) {
-  const n = normalize(query);
-  if (isRdcTopic(query)) {
-    if (!/\b(rdc|republique democratique|congo)\b/.test(n)) {
-      return `${query} RDC`;
-    }
-  }
-  return query;
+function expandPlaces(query: string) {
+  return query
+    .replace(/\bRDC\b/gi, "République démocratique du Congo")
+    .replace(/\bcongo[- ]kinshasa\b/gi, "République démocratique du Congo")
+    .replace(/\bUSA\b/g, "États-Unis")
+    .replace(/\bUK\b/g, "Royaume-Uni");
 }
 
-async function fetchText(
-  url: string,
-  timeoutMs = 1_600,
-): Promise<string | null> {
+/** Transforme une question en sujet cherchable (titre / plein texte Wikipedia). */
+export function rewriteSearchQuery(message: string) {
+  let q = expandPlaces(cleanQuery(message)).replace(/[?!.,;:]+$/g, "").trim();
+  q = q.replace(
+    /^(qui est|qui sont|quelle est|quel est|quelles sont|quels sont|qu['’]est[- ]ce que|c['’]est quoi|explique(?:[- ]moi)?|parle[- ]moi de|dis[- ]moi|donne[- ]moi)\s+/i,
+    "",
+  );
+  q = q.replace(/^(la |le |les |l['’])/i, "");
+  q = q.replace(/\s+/g, " ").trim();
+  if (/\bcapitale\b/i.test(q) && /\br[ée]publique d[ée]mocratique du congo\b/i.test(q)) {
+    return "capitale de la République démocratique du Congo";
+  }
+  if (/\bpr[ée]sident\b/i.test(q) && /\bfrance\b/i.test(q)) {
+    return "président de la République française";
+  }
+  if (/\bfleuve\b/i.test(q) && /\bcongo\b/i.test(q)) {
+    return "Fleuve Congo";
+  }
+  return q || expandPlaces(cleanQuery(message));
+}
+
+function queryTokens(query: string) {
+  return normalize(query)
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length >= 4)
+    .slice(0, 12);
+}
+
+function wantsFigures(query: string) {
+  return /\b(population|superficie|combien|habitants)\b/i.test(query);
+}
+
+function focusExtract(text: string, query: string, limit: number) {
+  const clean = text.trim();
+  if (!wantsFigures(query) || clean.length <= limit) return clean.slice(0, limit);
+  const paragraphs = clean.split(/\n+/).map((part) => part.trim()).filter(Boolean);
+  const picked: string[] = [];
+  if (paragraphs[0]) picked.push(paragraphs[0]);
+  const modern = clean.match(
+    /[^.!?\n]{0,120}(aujourd.?hui|actuellement).{0,80}habitants?[^.!?\n]{0,40}/i,
+  );
+  if (modern?.[0]) picked.push(modern[0].trim());
+  for (const paragraph of paragraphs.slice(1)) {
+    if (picked.join("\n\n").length >= limit) break;
+    if (!/\d/.test(paragraph)) continue;
+    if (!/(habitant|population|superficie|km)/i.test(paragraph)) continue;
+    if (/aujourd.?hui|actuellement|million/i.test(paragraph)) picked.push(paragraph);
+  }
+  return [...new Set(picked)].join("\n\n").slice(0, limit);
+}
+
+function overlapScore(query: string, text: string) {
+  const hay = normalize(text);
+  let score = 0;
+  for (const token of queryTokens(query)) {
+    if (hay.includes(token)) score += 1;
+  }
+  return score;
+}
+
+async function fetchText(url: string, timeoutMs = FETCH_MS): Promise<string | null> {
   try {
     const res = await fetch(url, {
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
-        Accept: "application/rss+xml, application/xml, text/xml, */*",
+        Accept: "application/rss+xml, application/xml, text/xml, application/json, */*",
         "User-Agent": "OkapiBot/1.0 (+https://okapi-elf9.vercel.app; research)",
       },
       cache: "no-store",
     });
     if (!res.ok) return null;
-    return await res.text();
+    const text = await res.text();
+    return text.trim() ? text : null;
   } catch {
     return null;
   }
 }
 
-async function fetchJson(
-  url: string,
-  timeoutMs = 1_600,
-): Promise<unknown | null> {
+async function fetchJson(url: string, timeoutMs = FETCH_MS): Promise<unknown | null> {
+  const text = await fetchText(url, timeoutMs);
+  if (!text) return null;
   try {
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "OkapiBot/1.0 (+https://okapi-elf9.vercel.app; research)",
-      },
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    return await res.json();
+    return JSON.parse(text) as unknown;
   } catch {
     return null;
   }
 }
 
-function stripXml(s: string) {
+function decodeEntities(s: string) {
   return s
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, "$1")
-    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/&#(\d+);/g, (_, code) => {
+      const n = Number(code);
+      return Number.isFinite(n) ? String.fromCharCode(n) : "";
+    });
+}
+
+function stripXml(s: string) {
+  let text = decodeEntities(decodeEntities(s));
+  text = text.replace(/<br\s*\/?>/gi, " ");
+  text = text.replace(/<style[\s\S]*?<\/style>/gi, " ");
+  text = text.replace(/<script[\s\S]*?<\/script>/gi, " ");
+  text = text.replace(/<[^>]+>/g, " ");
+  text = decodeEntities(text).replace(/<[^>]+>/g, " ");
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function wikiTitleScore(query: string, title: string) {
+  const nq = normalize(query);
+  const nt = normalize(title);
+  let score = overlapScore(query, title) * 3;
+  if (nt === nq) score += 24;
+  if (nt.startsWith(nq) || nq.includes(nt)) score += 8;
+  if (/\((album|groupe|film|chanson|homonymie|serie|série)\)/.test(nt) && !/\(/.test(nq)) {
+    score -= 18;
+  }
+  return score;
 }
 
 function ddgAnswerText(answer: unknown): string {
@@ -135,9 +213,9 @@ async function fromDuckDuckGo(query: string) {
     DefinitionURL?: string;
     RelatedTopics?: Array<{ Text?: string; FirstURL?: string } | string>;
   } | null;
-  if (!data) return [] as ResearchPacket["snippets"];
+  if (!data) return [] as ResearchSnippet[];
 
-  const out: ResearchPacket["snippets"] = [];
+  const out: ResearchSnippet[] = [];
   const answer = ddgAnswerText(data.Answer);
   if (answer) {
     out.push({
@@ -174,20 +252,73 @@ async function fromDuckDuckGo(query: string) {
   return out;
 }
 
-async function fromWikipediaFr(query: string) {
-  const searchUrl =
+async function wikipediaOpenTitles(query: string) {
+  const openUrl =
     `https://fr.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(query)}` +
-    `&limit=3&namespace=0&format=json&origin=*`;
-  const search = (await fetchJson(searchUrl)) as
+    `&limit=4&namespace=0&format=json&origin=*`;
+  const opened = (await fetchJson(openUrl)) as
     | [string, string[], string[], string[]]
     | null;
-  const titles = search?.[1] || [];
-  const pageUrls = search?.[3] || [];
-  if (!titles.length) return [] as ResearchPacket["snippets"];
+  return (opened?.[1] || []).filter((title) => title.trim().length > 0);
+}
 
-  const pages = await Promise.all(
-    titles.slice(0, 2).map(async (title, i) => {
-      const pageUrl = pageUrls[i];
+async function wikipediaSearchTitles(query: string) {
+  const searchUrl =
+    `https://fr.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}` +
+    `&srlimit=5&format=json&origin=*`;
+  const searched = (await fetchJson(searchUrl)) as {
+    query?: { search?: Array<{ title?: string }> };
+  } | null;
+  return (searched?.query?.search || [])
+    .map((row) => row.title?.trim() || "")
+    .filter((title): title is string => title.length > 0);
+}
+
+async function wikipediaTitles(query: string, preferSearch = false) {
+  if (!preferSearch) {
+    const openTitles = await wikipediaOpenTitles(query);
+    const best = Math.max(0, ...openTitles.map((title) => wikiTitleScore(query, title)));
+    if (openTitles.length && best >= 8) return openTitles;
+    const searched = await wikipediaSearchTitles(query);
+    return [...new Set([...openTitles, ...searched])];
+  }
+  const searched = await wikipediaSearchTitles(query);
+  if (searched.length) return searched;
+  return wikipediaOpenTitles(query);
+}
+
+async function wikipediaExtracts(titles: string[], full = false) {
+  if (!titles.length) return [] as ResearchSnippet[];
+  const wanted = titles.slice(0, 3);
+  const url =
+    `https://fr.wikipedia.org/w/api.php?action=query&prop=extracts|info&inprop=url` +
+    `&explaintext=1${full ? "" : "&exintro=1"}&exlimit=max&redirects=1` +
+    `&titles=${wanted.map(encodeURIComponent).join("|")}` +
+    `&format=json&origin=*`;
+  const data = (await fetchJson(url)) as {
+    query?: {
+      pages?: Record<
+        string,
+        { title?: string; extract?: string; fullurl?: string; missing?: boolean }
+      >;
+    };
+  } | null;
+  const rawPages = Object.values(data?.query?.pages || {});
+  const out: ResearchSnippet[] = [];
+  for (const page of rawPages) {
+    if (page.missing || !page.extract?.trim() || !page.title) continue;
+    out.push({
+      title: page.title,
+      text: full
+        ? focusExtract(page.extract, "population habitants", 3200)
+        : page.extract.trim().slice(0, 2400),
+      url: page.fullurl || `https://fr.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`,
+    });
+  }
+  if (out.length) return out;
+
+  const fallback = await Promise.all(
+    wanted.map(async (title) => {
       const sumUrl = `https://fr.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
       const sum = (await fetchJson(sumUrl)) as {
         title?: string;
@@ -198,14 +329,46 @@ async function fromWikipediaFr(query: string) {
       return {
         title: sum.title || title,
         text: sum.extract.trim().slice(0, 2000),
-        url: sum.content_urls?.desktop?.page || pageUrl,
-      };
+        url: sum.content_urls?.desktop?.page,
+      } satisfies ResearchSnippet;
     }),
   );
-  return pages.filter((page): page is NonNullable<typeof page> => Boolean(page));
+  const snippets: ResearchSnippet[] = [...out];
+  for (const page of fallback) {
+    if (!page) continue;
+    snippets.push({ title: page.title, text: page.text, url: page.url });
+  }
+  return snippets;
 }
 
-/** Parse un fil RSS générique → snippets scorés vs query. */
+async function fromWikipediaFr(query: string, preferSearch = false) {
+  const rewritten = rewriteSearchQuery(query);
+  const attempts = [...new Set([rewritten, expandPlaces(cleanQuery(query)), query])];
+  for (const attempt of attempts) {
+    const titles = (await wikipediaTitles(attempt, preferSearch))
+      .map((title) => ({ title, score: wikiTitleScore(rewritten, title) }))
+      .sort((a, b) => b.score - a.score)
+      .map((row) => row.title);
+    if (!titles.length) continue;
+    const pages = await wikipediaExtracts(
+      titles,
+      /\b(population|superficie|combien|habitants)\b/i.test(query),
+    );
+    if (!pages.length) continue;
+    return pages
+      .map((page) => ({
+        page,
+        score:
+          wikiTitleScore(rewritten, page.title) +
+          overlapScore(`${rewritten} ${query}`, `${page.title} ${page.text}`),
+      }))
+      .filter((row) => row.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map((row) => row.page);
+  }
+  return [] as ResearchSnippet[];
+}
+
 async function fromNewsRss(
   feedUrl: string,
   sourceLabel: string,
@@ -214,29 +377,16 @@ async function fromNewsRss(
   opts?: { maxItems?: number; take?: number },
 ) {
   const xml = await fetchText(feedUrl);
-  if (!xml) return [] as ResearchPacket["snippets"];
+  if (!xml) return [] as ResearchSnippet[];
 
-  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(
-    0,
-    opts?.maxItems ?? 50,
-  );
-  const tokens = normalize(query)
-    .split(/[^a-z0-9]+/)
-    .filter((t) => t.length >= 4)
-    .slice(0, 10);
-
-  const scored: { score: number; snip: ResearchPacket["snippets"][0] }[] = [];
+  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, opts?.maxItems ?? 50);
+  const tokens = queryTokens(query);
+  const scored: { score: number; snip: ResearchSnippet }[] = [];
   for (const m of items) {
     const block = m[1] || "";
-    const title = stripXml(
-      block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "",
-    );
-    const link = stripXml(
-      block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || "",
-    );
-    const desc = stripXml(
-      block.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || "",
-    );
+    const title = stripXml(block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "");
+    const link = stripXml(block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || "");
+    const desc = stripXml(block.match(/<description>([\s\S]*?)<\/description>/i)?.[1] || "");
     if (!title) continue;
     const hay = normalize(`${title} ${desc}`);
     let score = 0;
@@ -269,9 +419,7 @@ async function fromRadioOkapiRss(query: string) {
   );
 }
 
-/** Actualite.cd — 2e source presse RDC (souvent plus de titres nationaux). */
 async function fromActualiteCdRss(query: string) {
-  // Flux WordPress standard ; si down, on retourne [] sans bloquer.
   return fromNewsRss(
     "https://actualite.cd/feed",
     "Actualite.cd",
@@ -289,22 +437,18 @@ export function wantsResearchGrounding(message: string): boolean {
   const m = normalize(message);
   if (m.length < 8) return false;
   if (
-    /\b(redige|ecris|ecrire|draft|poste linkedin|script|discours|lettre|poeme|slogan)\b/.test(
-      m,
-    ) &&
+    /\b(redige|ecris|ecrire|draft|poste linkedin|script|discours|lettre|poeme|slogan)\b/.test(m) &&
     !wantsFactQuestion(message)
   ) {
     return false;
   }
   if (wantsNews(message) || wantsFactQuestion(message)) return true;
-  // Lieu RDC + intention informative (pas salutation seule)
   if (isRdcTopic(message) && !/^(salut|bonjour|bonsoir|merci|ok|oui|non)\b/.test(m)) {
     return wantsFactQuestion(message) || m.length >= 24;
   }
   return false;
 }
 
-/** Coupe l’attente : si les sources traînent, le modèle répond sans elles. */
 function withBudget<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<T>((resolve) => {
@@ -315,45 +459,147 @@ function withBudget<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
   });
 }
 
+export function researchSourceLinks(packet: ResearchPacket | null | undefined): ResearchSourceLink[] {
+  if (!packet?.ok) return [];
+  const seen = new Set<string>();
+  const links: ResearchSourceLink[] = [];
+  for (const snippet of packet.snippets) {
+    const url = snippet.url?.trim();
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    links.push({ title: snippet.title.slice(0, 120), url });
+    if (links.length >= 5) break;
+  }
+  return links;
+}
+
+export function encodeResearchSourcesHeader(packet: ResearchPacket | null | undefined) {
+  const links = researchSourceLinks(packet);
+  if (!links.length) return "";
+  return encodeURIComponent(JSON.stringify(links));
+}
+
+function mergeSnippets(groups: ResearchSnippet[][], query: string, newsMode: boolean) {
+  const seen = new Set<string>();
+  const snippets: ResearchSnippet[] = [];
+  for (const group of groups) {
+    for (const snippet of group) {
+      const key = `${snippet.title}|${snippet.text.slice(0, 80)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      snippets.push(snippet);
+    }
+  }
+  const rewritten = rewriteSearchQuery(query);
+  const ranked = snippets.map((snippet) => {
+    const titleOverlap = overlapScore(newsMode ? query : `${rewritten} ${query}`, snippet.title);
+    const bodyOverlap = overlapScore(newsMode ? query : `${rewritten} ${query}`, snippet.text);
+    const overlap = titleOverlap + bodyOverlap;
+    const score = newsMode
+      ? titleOverlap * 3 + bodyOverlap + (snippet.title.startsWith("Radio Okapi") || snippet.title.startsWith("Actualite.cd") ? 0.2 : 0)
+      : wikiTitleScore(rewritten, snippet.title) + overlap;
+    return { snippet, overlap, score };
+  });
+  const newsHasMatch = newsMode && ranked.some((row) => row.overlap > 0);
+  return ranked
+    .filter((row) => (newsMode ? (newsHasMatch ? row.overlap > 0 : row.score > 0) : row.score >= 3))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 8)
+    .map((row) => row.snippet);
+}
+
+function researchLooksWeak(query: string, snippets: ResearchSnippet[], newsMode: boolean) {
+  if (!snippets.length) return true;
+  const rewritten = rewriteSearchQuery(query);
+  const best = Math.max(
+    0,
+    ...snippets.map((snippet) =>
+      newsMode
+        ? overlapScore(query, `${snippet.title} ${snippet.text}`)
+        : wikiTitleScore(rewritten, snippet.title) +
+          overlapScore(`${rewritten} ${query}`, `${snippet.title} ${snippet.text}`),
+    ),
+  );
+  return newsMode ? best < 1 : best < 5;
+}
+
+function followUpQueries(message: string) {
+  const rewritten = rewriteSearchQuery(message);
+  const tokens = queryTokens(`${rewritten} ${message}`);
+  const compact = tokens.slice(0, 6).join(" ");
+  const extras: string[] = [];
+  if (/\bcapitale\b/i.test(message) && !/\bcapitale\b/i.test(rewritten)) {
+    extras.push(`capitale ${rewritten}`);
+  }
+  if (/\b(president|président|premier ministre)\b/i.test(normalize(message))) {
+    extras.push(rewritten);
+  }
+  return [...new Set([rewritten, compact, ...extras].filter((item) => item.trim().length >= 3))];
+}
+
+async function secondResearchHop(message: string, newsMode: boolean) {
+  const queries = followUpQueries(message);
+  const wiki = (
+    await Promise.all(queries.slice(0, 2).map((query) => fromWikipediaFr(query, true)))
+  ).flat();
+  const news = newsMode
+    ? (
+        await Promise.all([
+          fromRadioOkapiRss(rewriteSearchQuery(message)),
+          fromActualiteCdRss(rewriteSearchQuery(message)),
+        ])
+      ).flat()
+    : [];
+  return { wiki, news };
+}
+
 /**
  * Récupère des extraits sources pour ancrer la réponse Conseiller.
+ * Tour 1 : recherche rapide. Tour 2 : si la source est faible, relance en plein texte.
  */
-export async function resolveResearchGrounding(
-  message: string,
-): Promise<ResearchPacket | null> {
+export async function resolveResearchGrounding(message: string): Promise<ResearchPacket | null> {
   if (!wantsResearchGrounding(message)) return null;
   const query = cleanQuery(message);
   if (query.length < 3) return null;
 
-  const shaped = shapeQuery(query);
-  const newsMode = wantsNews(message) || isRdcTopic(message);
+  const shaped = rewriteSearchQuery(query);
+  const newsMode = wantsNews(message);
 
-  // Le chat ne doit pas rester muet pendant qu’une source est lente.
   const sources = await withBudget(
     Promise.all([
+      fromWikipediaFr(query),
       fromDuckDuckGo(shaped),
-      fromWikipediaFr(shaped),
       newsMode ? fromRadioOkapiRss(query) : Promise.resolve([]),
       newsMode ? fromActualiteCdRss(query) : Promise.resolve([]),
     ]),
-    2_800,
+    BUDGET_MS,
     null,
   );
-  if (!sources) return null;
-  const [ddg, wiki, radio, actualite] = sources;
 
-  const seen = new Set<string>();
-  const snippets: ResearchPacket["snippets"] = [];
-  // Actu RDC d’abord, puis encyclopédie / DDG
-  const ordered = newsMode
-    ? [...radio, ...actualite, ...wiki, ...ddg]
-    : [...wiki, ...ddg, ...radio, ...actualite];
-  for (const s of ordered) {
-    const key = s.text.slice(0, 80);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    snippets.push(s);
-    if (snippets.length >= 10) break;
+  let wiki: ResearchSnippet[] = [];
+  let ddg: ResearchSnippet[] = [];
+  let radio: ResearchSnippet[] = [];
+  let actualite: ResearchSnippet[] = [];
+  if (sources) {
+    [wiki, ddg, radio, actualite] = sources;
+  }
+
+  let snippets = mergeSnippets(
+    newsMode ? [radio, actualite, wiki, ddg] : [wiki, ddg],
+    query,
+    newsMode,
+  );
+
+  if (researchLooksWeak(query, snippets, newsMode)) {
+    const hop = await withBudget(secondResearchHop(query, newsMode), SECOND_HOP_MS, {
+      wiki: [] as ResearchSnippet[],
+      news: [] as ResearchSnippet[],
+    });
+    snippets = mergeSnippets(
+      newsMode ? [hop.news, snippets, hop.wiki] : [hop.wiki, snippets],
+      query,
+      newsMode,
+    );
   }
 
   if (!snippets.length) {
@@ -361,7 +607,7 @@ export async function resolveResearchGrounding(
       ok: false,
       query: shaped,
       snippets: [],
-      note: "Aucune source publique n’a répondu. Ne pas inventer : dire clairement l’incertitude et proposer Radio Okapi / Actualite.cd / sites .gouv.cd.",
+      note: "Aucune source publique n’a répondu. Ne pas inventer : dire clairement l’incertitude et proposer une source officielle à vérifier.",
     };
   }
 
@@ -369,7 +615,7 @@ export async function resolveResearchGrounding(
     ok: true,
     query: shaped,
     snippets,
-    note: "Sources publiques (presse RDC / Wikipedia / DuckDuckGo) — s’appuyer uniquement sur ces extraits pour les faits.",
+    note: "Sources publiques (Wikipedia / presse / DuckDuckGo) — s’appuyer uniquement sur ces extraits pour les faits.",
   };
 }
 
@@ -377,6 +623,7 @@ export async function resolveResearchGrounding(
 export function researchGroundingSystemBlock(
   packet: ResearchPacket,
   language?: string | null,
+  showProof = false,
 ): string {
   const closing = honestyClosing(language);
   if (!packet.ok || !packet.snippets.length) {
@@ -384,7 +631,7 @@ export function researchGroundingSystemBlock(
 
 RESEARCH GROUNDING: no reliable public source found for « ${packet.query} ».
 HARD RULE: do NOT invent facts, dates, names, numbers, or news.
-Say you cannot confirm from a reliable source right now; invite verification on Radio Okapi, Actualite.cd or official .gouv.cd sites.
+Say you cannot confirm from a reliable source right now; invite verification on a primary or official source.
 Reply in the user’s language. End with: « ${closing} ».`;
   }
 
@@ -405,7 +652,11 @@ ${lines}
 CONFIDENCE (non-negotiable when an excerpt answers the question):
 - First sentence = the fact, stated as established. No doubt, no « je ne suis pas sûr », « à vérifier », « il semblerait », « je ne peux pas confirmer », « peut-être ».
 - International questions (countries, capitals, institutions, leaders, figures outside the DRC): answer from these excerpts with the same certainty. Do not send the user to Radio Okapi, Actualite.cd or a .gouv.cd site.
-- Cite 1 source URL from the excerpts when one is present.
+- ${
+    showProof
+      ? "The user asked for the proof. After the fact, give a short proof and cite 1 source URL from the excerpts when one is present."
+      : "Do NOT cite a source URL, do NOT write « Preuve », and do NOT say « l’extrait indique ». Answer the fact only. Proof only if the user asks for it."
+  }
 - « à vérifier » only for a precise point that is absent from the excerpts above. Do not use it for a fact the excerpts already give.
 - Do NOT end with « ${closing} » when the excerpts answer the question.
 - ${rdc ? "RDC topic: Radio Okapi / Actualite.cd / official sites are valid citations when they appear above." : "This is not an RDC topic. Do not reframe the answer as Congolese news."}

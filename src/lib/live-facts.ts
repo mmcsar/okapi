@@ -184,16 +184,21 @@ Tell the user you could not confirm and point to the provincial .gouv.cd site an
 /**
  * Réponse figée (sans LLM) quand le nom est connu — évite les hallucinations.
  */
-export function formatVerifiedOfficeAnswer(packet: LiveFactPacket): string | null {
+export function formatVerifiedOfficeAnswer(
+  packet: LiveFactPacket,
+  showProof = false,
+): string | null {
   if (!packet.ok || !packet.name || !packet.province) return null;
   const url = packet.sourceUrl || "le site officiel de la province";
   const roleFromNote = packet.note.match(
     /,\s*((?:gouverneur|gouverneure)(?:\s+intérimaire)?)\s+du/i,
   )?.[1];
   const roleFinal = roleFromNote || "gouverneur";
+  const fact = `Le/la ${roleFinal} du ${packet.province} est ${packet.name}.`;
+  if (!showProof) return fact;
   return [
-    `Selon les sources Okapi, le/la ${roleFinal} du ${packet.province} est ${packet.name}.`,
-    `Cette info vient de la base Okapi (à confirmer sur ${url}).`,
+    fact,
+    `Preuve : base Okapi, à confirmer sur ${url}.`,
     `Okapi peut se tromper — vérifie les infos importantes.`,
   ].join("\n\n");
 }

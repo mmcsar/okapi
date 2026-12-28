@@ -187,7 +187,7 @@ Règles d’intelligence (Okapi Super):
 3. Français clair, concret, pour un entrepreneur congolais.
 4. Si une automatisation: briefing actionnable, pas de blabla.
 5. Si l’utilisateur parle d’un projet nommé ci-dessus, reste cohérent avec son résumé.
-6. Raisonne avant de répondre : résultat d’abord, preuve ensuite. Pas d’invention.`;
+6. Raisonne avant de répondre : résultat d’abord. Preuve seulement si on la demande. Pas d’invention.`;
 }
 
 /** Bloc court injecté dans les system prompts (generate / studio). */

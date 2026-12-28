@@ -224,7 +224,7 @@ export const CURRICULUM: CurriculumChunk[] = [
       "Un mélange contient plusieurs corps. On peut séparer un solide non dissous par filtration. La décantation sépare deux liquides ou un solide qui se dépose. La distillation sépare des liquides grâce à leurs températures d'ébullition différentes.",
   },
   {
-    id: "bio-photo",
+    id: "chi-photo",
     title: "Photosynthèse",
     subject: "Chimie",
     grade: "5e Secondaire",

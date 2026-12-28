@@ -486,14 +486,14 @@ body::after {
 }
 
 .okapi-composer-shell {
-  border-radius: 1.75rem;
+  border-radius: 1.5rem;
   border: 1px solid rgba(245, 197, 66, 0.38);
   background: linear-gradient(
     165deg,
     rgba(255, 255, 255, 0.97) 0%,
     rgba(255, 248, 228, 0.94) 100%
   );
-  padding: 1rem 1.05rem 0.9rem;
+  padding: 0.75rem 0.9rem 0.7rem;
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.95) inset,
     0 22px 50px rgba(7, 20, 15, 0.16),
@@ -510,15 +510,18 @@ body::after {
 }
 
 @media (max-width: 767px) {
-  .okapi-chat-bubble {
-    max-width: 100%;
-    padding-left: 0.95rem;
-    padding-right: 0.95rem;
+  .okapi-chat-bubble--user {
+    max-width: 92%;
+    padding-left: 1rem;
+    padding-right: 1rem;
   }
 
   .okapi-chat-bubble--assistant {
+    max-width: 100%;
+    padding-left: 0.15rem;
+    padding-right: 0.15rem;
     font-size: 1.0625rem;
-    line-height: 1.65;
+    line-height: 1.7;
     letter-spacing: 0.01em;
   }
 
@@ -829,9 +832,9 @@ body::after {
 }
 
 .okapi-chat-copy {
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  hyphens: auto;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: manual;
 }
 
 .okapi-chat-link {
@@ -849,21 +852,20 @@ body::after {
 
 .okapi-chat-bubble--assistant {
   font-size: 1.0625rem;
-  line-height: 1.7;
-  background: linear-gradient(
-    165deg,
-    #ffffff 0%,
-    #f7faf7 55%,
-    #eef3ef 100%
-  );
+  line-height: 1.75;
+  background: transparent;
   color: #102018;
-  border: 1px solid rgba(20, 38, 28, 0.1);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.95) inset,
-    0 -8px 18px rgba(20, 38, 28, 0.04) inset,
-    0 12px 24px rgba(20, 38, 28, 0.1),
-    0 4px 8px rgba(20, 38, 28, 0.05),
-    -3px 5px 0 rgba(20, 38, 28, 0.05);
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.okapi-chat-bubble--assistant .okapi-chat-actions button {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -877,13 +879,8 @@ body::after {
   }
 
   .okapi-chat-bubble--assistant:hover {
-    transform: translate3d(2px, -3px, 0) rotateX(2deg) rotateY(3deg);
-    box-shadow:
-      0 1px 0 #fff inset,
-      0 -8px 18px rgba(20, 38, 28, 0.05) inset,
-      0 18px 32px rgba(20, 38, 28, 0.12),
-      0 6px 12px rgba(20, 38, 28, 0.06),
-      -5px 8px 0 rgba(20, 38, 28, 0.06);
+    transform: none;
+    box-shadow: none;
   }
 }
 

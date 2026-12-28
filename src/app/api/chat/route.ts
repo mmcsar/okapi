@@ -34,9 +34,12 @@ import {
   formatCalendarAnswer,
   shouldServeCalendar,
 } from "@/lib/chat-calendar";
+import { focusDocumentText } from "@/lib/document-passages";
 import {
+  encodeResearchSourcesHeader,
   researchGroundingSystemBlock,
   resolveResearchGrounding,
+  type ResearchPacket,
 } from "@/lib/research-grounding";
 import {
   intelligenceSystemBlock,
@@ -44,7 +47,11 @@ import {
 } from "@/lib/okapi-intelligence";
 import { formatComputedAnswer, shouldServeComputedAnswer } from "@/lib/okapi-compute";
 import { answerOkapiSchoolChat, schoolTurn } from "@/lib/ai/bridge";
-import { okapiTurnBrief, turnNeedsDeepReasoning } from "@/lib/okapi-reasoning";
+import {
+  okapiTurnBrief,
+  turnNeedsDeepReasoning,
+  wantsProof,
+} from "@/lib/okapi-reasoning";
 import { OKAPI_SUPER_INTELLIGENCE, isSimpleGreeting } from "@/lib/super-intelligence";
 import { getUserFromAuthHeader } from "@/lib/supabase";
 import {
@@ -58,6 +65,7 @@ function buildSystem(
   language?: string | null,
   debug = false,
   lane: OkapiAgentLane = "conseil",
+  showProof = false,
 ) {
   const debugBlock = debug
     ? `
@@ -136,12 +144,19 @@ PROFESSIONAL TONE (non-negotiable):
 INTELLIGENCE (non-negotiable):
 - Super level: understand → solve → verify → answer. Never skip the verify step on numbers or names.
 - Decide what the user needs (a number, a choice, a draft, a fact) before writing.
-- First sentence = the answer. The following lines prove it: figure, unit, condition, or the one reason that changes the choice.
+- First sentence = the answer.
+- ${
+    showProof
+      ? "The user asked for the proof. After the answer, give a short proof: figure, unit, excerpt, or source."
+      : "Do not add a proof, a « Preuve » line, a citation, or a source URL unless the user asked for the proof. A calculation may still show the formula and the numbers."
+  }
 - Do not invent a current name, price, law, or date. If RESEARCH GROUNDING already gives it, state that fact. If it is absent, write « à vérifier ».
 - Recheck arithmetic. Keep every coefficient the formula requires (φ, 0,85). Show the substitution.
 - When the user is in RDC, use CDF, Mobile Money, WhatsApp, and a real local step — never a generic foreign blog.
 - If they asked for one thing, do not dump three interchangeable slogans. Options only when they asked for options, and each option must differ by a real criterion.
-LENGTH: simple questions stay short — answer first, then at most 3–5 bullets. Calculations, engineering, law, medicine, finance, and step-by-step methods get a full professional note: numbered sections, the formula, what each symbol means (with units), a worked numeric example, then the norms or limits. Do not cut a calculation short. When RESEARCH GROUNDING is present, stay dense (≈8–12 lines) with 1–2 citations.
+LENGTH: simple questions stay short — answer first, then at most 3–5 bullets. Calculations, engineering, law, medicine, finance, and step-by-step methods get a full professional note: numbered sections, the formula, what each symbol means (with units), a worked numeric example, then the norms or limits. Do not cut a calculation short. When RESEARCH GROUNDING is present, stay dense (≈8–12 lines)${
+    showProof ? " with 1–2 citations" : ", without citations unless the user asked for the proof"
+  }.
 NO FILLER: never end with « Veux-tu que… », « Dis-moi si… », « N’hésite pas… », « Besoin d’aide… » unless the user asked for options. One complete answer is enough.
 PLAIN TEXT ONLY in replies: no Markdown. Never use **bold**, *italic*, __underscores__, # headings, --- rules, or \`code\` fences (exception: diagram SVG markers <<<SVG … SVG>>> when a DIAGRAM REQUEST block is present — NEVER for calendars). Emphasize with words or CAPS sparingly, not asterisks. Lists: use « - » or « 1. » only.
 FORMULAS: this chat does not render LaTeX. Never write \\[ \\] \\( \\) $...$ \\frac \\cdot \\text or backslash commands. Write a readable line: Mu = φ × As × fy × (d − a/2). Put each symbol on its own « - » line with its unit (mm, mm², MPa, kNm). Show the numeric substitution, then the result with the unit.
@@ -177,6 +192,18 @@ type ChatBody = {
 };
 
 type ImagePart = { mimeType: string; base64: string };
+
+function attachResearchSources(response: Response, research: ResearchPacket | null) {
+  const encoded = encodeResearchSourcesHeader(research);
+  if (!encoded) return response;
+  const headers = new Headers(response.headers);
+  headers.set("X-Okapi-Sources", encoded);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
 
 export async function POST(request: Request) {
   // Images base64 compressées ~ < 2 Mo ; marge pour historique
@@ -242,7 +269,7 @@ export async function POST(request: Request) {
     const packet = await resolveLiveOfficeFact(message);
     if (packet) {
       verifiedDirect =
-        formatVerifiedOfficeAnswer(packet) ??
+        formatVerifiedOfficeAnswer(packet, wantsProof(message)) ??
         formatUnverifiedOfficeAnswer(message);
     }
   }
@@ -330,8 +357,24 @@ export async function POST(request: Request) {
     !hasDocument &&
     !wantsMathDiagram(message);
 
+  const lastFactAsk = [...historyEarly]
+    .reverse()
+    .find(
+      (item) =>
+        item.role === "user" &&
+        item.content.trim() &&
+        !wantsProof(item.content),
+    )?.content
+    .trim();
+  const researchMessage =
+    wantsProof(message) && lastFactAsk
+      ? `${lastFactAsk} ${message}`
+      : message;
+
   const [research, memoryBlock] = await Promise.all([
-    wantResearch ? resolveResearchGrounding(message) : Promise.resolve(null),
+    wantResearch
+      ? resolveResearchGrounding(researchMessage)
+      : Promise.resolve(null),
     (async () => {
       try {
         const session = await getUserFromAuthHeader(request);
@@ -348,20 +391,21 @@ export async function POST(request: Request) {
       }
     })(),
   ]);
+  const showProof = wantsProof(message);
   const researchBlock = research
-    ? researchGroundingSystemBlock(research, language)
+    ? researchGroundingSystemBlock(research, language, showProof)
     : "";
 
   const diagramBlock =
     !hasImage && wantsMathDiagram(message) ? diagramSystemBlock(message) : "";
 
   const system =
-    buildSystem(language, Boolean(body?.debug), lane) +
+    buildSystem(language, Boolean(body?.debug), lane, showProof) +
     (hasImage
       ? `\n\nVISION: An image is attached — you can see it. Describe accurately in the user’s language. If something is unclear, blurry, or illegible, say so — do not invent text or details.`
       : "") +
     (hasDocument
-      ? `\n\nDOCUMENT ATTACHED (« ${docName} »): analyse the user message against this document text. Do not invent content absent from it.`
+      ? `\n\nDOCUMENT ATTACHED (« ${docName} »): analyse the user message against this document text. If the document is excerpted, answer only from the provided passages. Do not invent content absent from it.`
       : "") +
     diagramBlock +
     researchBlock +
@@ -371,8 +415,9 @@ export async function POST(request: Request) {
       : "") +
     okapiTurnBrief(message, historyEarly.length, historyEarly);
   const history = Array.isArray(body?.history) ? body.history.slice(-24) : [];
+  const focusedDoc = hasDocument ? focusDocumentText(docText, message) : "";
   const docBlock = hasDocument
-    ? `\n\n--- DOCUMENT: ${docName} ---\n${docText.slice(0, 80_000)}\n--- FIN DOCUMENT ---`
+    ? `\n\n--- DOCUMENT: ${docName} ---\n${focusedDoc}\n--- FIN DOCUMENT ---`
     : "";
   const userContent = sector
     ? lane === "creer"
@@ -407,28 +452,37 @@ export async function POST(request: Request) {
   });
 
   if (provider === "openai") {
-    return streamViaOpenAi(userContent, history, image, system, engine, temperature);
+    return attachResearchSources(
+      await streamViaOpenAi(userContent, history, image, system, engine, temperature),
+      research,
+    );
   }
   if (provider === "openrouter") {
-    return streamViaOpenRouter(
+    return attachResearchSources(
+      await streamViaOpenRouter(
+        userContent,
+        history,
+        image,
+        system,
+        engine,
+        temperature,
+        reasoningEffort,
+      ),
+      research,
+    );
+  }
+  if (provider === "gemini") {
+    return attachResearchSources(await streamGemini(userContent, history, image, system), research);
+  }
+  return attachResearchSources(
+    await streamClaude(
       userContent,
       history,
       image,
       system,
-      engine,
-      temperature,
-      reasoningEffort,
-    );
-  }
-  if (provider === "gemini") {
-    return streamGemini(userContent, history, image, system);
-  }
-  return streamClaude(
-    userContent,
-    history,
-    image,
-    system,
-    Boolean(researchBlock) || needsStrict ? 12_000 : 8_192,
+      Boolean(researchBlock) || needsStrict ? 12_000 : 8_192,
+    ),
+    research,
   );
 }
 

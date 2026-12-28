@@ -115,7 +115,7 @@ export async function runFunzaAi(request: AiRequest): Promise<AiReply> {
     }
   }
 
-  const sources = searchCurriculum(`${message} ${subject ?? ""} ${profile.grade}`, {
+  const sources = searchCurriculum(message, {
     subject,
     grade: profile.grade,
     schoolId: profile.schoolId,
