@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import {
+  CHAT_DOCUMENT_ACCEPT,
   fileToChatDocument,
   isChatDocumentFile,
 } from "@/lib/chat-document";
-import { downloadTextFile } from "@/lib/export";
+import { downloadDocx } from "@/lib/docx";
 import {
   VAULT_KIND_LABEL,
   VAULT_KINDS,
@@ -159,7 +160,7 @@ export function VaultPanel({ onBack, onNeedLogin }: VaultPanelProps) {
   async function onPick(file: File | undefined) {
     if (!file) return;
     if (!isChatDocumentFile(file)) {
-      setError("Formats acceptés : PDF, Excel, CSV, TXT, MD, JSON.");
+      setError("Formats acceptés : PDF, Word, Excel, CSV, TXT, MD, JSON.");
       return;
     }
     setBusy(true);
@@ -223,10 +224,6 @@ export function VaultPanel({ onBack, onNeedLogin }: VaultPanelProps) {
 
   async function fillTemplate() {
     if (!templateId || !brief.trim()) return;
-    if (!user) {
-      onNeedLogin();
-      return;
-    }
     setBusy(true);
     setError(null);
     setSavedNote(null);
@@ -303,10 +300,21 @@ export function VaultPanel({ onBack, onNeedLogin }: VaultPanelProps) {
     setAnswer("");
     setCitations([]);
     try {
+      const useDraft =
+        Boolean(draftText.trim()) && (!user || documents.length === 0);
       const res = await authFetch("/api/vault/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q }),
+        body: JSON.stringify({
+          question: q,
+          ...(useDraft
+            ? {
+                documentText: draftText,
+                documentTitle: draftTitle || "Brouillon",
+                documentKind: draftKind,
+              }
+            : {}),
+        }),
       });
       const data = (await res.json().catch(() => null)) as {
         answer?: string;
@@ -334,8 +342,9 @@ export function VaultPanel({ onBack, onNeedLogin }: VaultPanelProps) {
             Documents
           </h1>
           <p className="mt-1 max-w-xl text-sm leading-6 text-okapi-ink/55">
-            Choisis un modèle, relis le brouillon, puis enregistre-le dans le
-            coffre de l’organisation.
+            Okapi t’aide à remplir un modèle, à relire le brouillon, puis à
+            répondre sur tes documents. L’enregistrement dans le coffre demande
+            un compte.
           </p>
         </div>
         {onBack ? (
@@ -475,15 +484,15 @@ export function VaultPanel({ onBack, onNeedLogin }: VaultPanelProps) {
                     <button
                       type="button"
                       onClick={() =>
-                        downloadTextFile(
+                        downloadDocx(
                           draftText,
-                          `${(draftTitle || "modele").replace(/\s+/g, "-")}.txt`,
-                          "text/plain;charset=utf-8",
+                          `${(draftTitle || "modele").replace(/\s+/g, "-")}.docx`,
+                          draftTitle || "Document",
                         )
                       }
                       className="rounded-full border border-[var(--okapi-stroke)] bg-white px-3 py-1.5 text-xs font-semibold"
                     >
-                      Télécharger
+                      Télécharger Word
                     </button>
                     <button
                       type="button"
@@ -498,39 +507,34 @@ export function VaultPanel({ onBack, onNeedLogin }: VaultPanelProps) {
 
                 <section className="rounded-[24px] border border-[var(--okapi-stroke)] bg-white/80 p-4 lg:p-5">
                   <h2 className="text-sm font-semibold text-okapi-ink">
-                    Remplir avec tes infos
+                    Okapi remplit avec tes infos
                   </h2>
                   <p className="mt-1 text-xs leading-5 text-okapi-ink/50">
                     Noms, montants, dates, ville. Ce qui manque reste en
-                    surbrillance.
+                    surbrillance. Tu peux aussi poser une question dans l’onglet
+                    Questions.
                   </p>
-                  {user ? (
-                    <>
-                      <textarea
-                        value={brief}
-                        onChange={(e) => setBrief(e.target.value)}
-                        rows={3}
-                        className="mt-3 w-full rounded-2xl border border-[var(--okapi-stroke)] bg-white px-3 py-3 text-sm leading-6"
-                        placeholder="Ex. MMC SARL, Kinshasa, 1 200 000 CDF, échéance 15 janvier…"
-                      />
-                      <button
-                        type="button"
-                        disabled={busy || !brief.trim() || !templateId}
-                        onClick={() => void fillTemplate()}
-                        className="mt-3 rounded-2xl bg-okapi-forest px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-                      >
-                        {busy ? "Préparation…" : "Remplir le modèle"}
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onNeedLogin}
-                      className="mt-3 rounded-2xl bg-okapi-forest px-4 py-2.5 text-sm font-semibold text-white"
-                    >
-                      Se connecter pour remplir et enregistrer
-                    </button>
-                  )}
+                  <textarea
+                    value={brief}
+                    onChange={(e) => setBrief(e.target.value)}
+                    rows={3}
+                    className="mt-3 w-full rounded-2xl border border-[var(--okapi-stroke)] bg-white px-3 py-3 text-sm leading-6"
+                    placeholder="Ex. MMC SARL, Kinshasa, 1 200 000 CDF, échéance 15 janvier…"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || !brief.trim() || !templateId}
+                    onClick={() => void fillTemplate()}
+                    className="mt-3 rounded-2xl bg-okapi-forest px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {busy ? "Okapi prépare…" : "Okapi, remplis le modèle"}
+                  </button>
+                  {!user ? (
+                    <p className="mt-2 text-xs text-okapi-ink/45">
+                      Connecte-toi seulement pour enregistrer le brouillon dans
+                      le coffre.
+                    </p>
+                  ) : null}
                   {savedNote ? (
                     <p className="mt-3 text-sm text-okapi-forest">{savedNote}</p>
                   ) : null}
@@ -602,8 +606,8 @@ export function VaultPanel({ onBack, onNeedLogin }: VaultPanelProps) {
                 <section className="rounded-[24px] border border-[var(--okapi-stroke)] bg-white/80 p-5">
                   <h2 className="text-sm font-semibold">Importer un document</h2>
                   <p className="mt-1 text-xs leading-5 text-okapi-ink/50">
-                    PDF, Excel, CSV ou texte. Okapi garde le texte pour répondre
-                    avec extraits.
+                    PDF, Word, Excel, CSV ou texte. Okapi garde le texte pour
+                    répondre avec extraits.
                   </p>
                   <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                     <select
@@ -621,7 +625,7 @@ export function VaultPanel({ onBack, onNeedLogin }: VaultPanelProps) {
                     <input
                       ref={fileRef}
                       type="file"
-                      accept=".pdf,.xlsx,.xls,.txt,.csv,.tsv,.md,.json,application/pdf,text/plain,text/csv"
+                      accept={CHAT_DOCUMENT_ACCEPT}
                       className="hidden"
                       onChange={(e) => void onPick(e.target.files?.[0])}
                     />
@@ -682,46 +686,53 @@ export function VaultPanel({ onBack, onNeedLogin }: VaultPanelProps) {
       {tab === "questions" ? (
         <div className="scrollbar-thin flex-1 overflow-y-auto px-4 py-6 lg:px-8">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-            {!user ? (
+            {!user && !draftText.trim() ? (
               <div className="rounded-[28px] border border-[var(--okapi-stroke)] bg-white/80 p-8 text-center">
                 <p className="font-[family-name:var(--font-syne)] text-xl font-bold">
-                  Interroger le coffre
+                  Demander à Okapi
                 </p>
                 <p className="mt-2 text-sm text-okapi-ink/55">
-                  Connecte-toi pour poser une question sur tes documents.
+                  Ouvre un modèle, puis pose ta question sur le brouillon.
+                  Connecte-toi pour interroger tout le coffre.
                 </p>
                 <button
                   type="button"
-                  onClick={onNeedLogin}
+                  onClick={() => setTab("modeles")}
                   className="mt-5 rounded-2xl bg-okapi-forest px-4 py-2.5 text-sm font-semibold text-white"
                 >
-                  Se connecter
+                  Ouvrir un modèle
                 </button>
               </div>
             ) : (
               <section className="rounded-[24px] border border-[var(--okapi-stroke)] bg-white/80 p-5">
-                <h2 className="text-sm font-semibold">Une question, avec extraits</h2>
+                <h2 className="text-sm font-semibold">Okapi répond avec extraits</h2>
                 <p className="mt-1 text-xs leading-5 text-okapi-ink/50">
-                  Exemple : que dit le contrat sur les pénalités de retard ?
+                  {user && documents.length > 0
+                    ? "Exemple : que dit le contrat sur les pénalités de retard ?"
+                    : "Okapi lit le brouillon ouvert. Exemple : quels champs restent à compléter ?"}
                 </p>
                 <textarea
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
                   rows={4}
                   className="mt-4 w-full rounded-2xl border border-[var(--okapi-stroke)] bg-white px-3 py-3 text-sm leading-6"
-                  placeholder="Pose ta question sur tes documents…"
+                  placeholder="Pose ta question à Okapi…"
                 />
                 <button
                   type="button"
-                  disabled={busy || !question.trim() || documents.length === 0}
+                  disabled={
+                    busy ||
+                    !question.trim() ||
+                    (documents.length === 0 && !draftText.trim())
+                  }
                   onClick={() => void ask()}
                   className="mt-3 rounded-2xl bg-okapi-amber px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
                 >
-                  {busy ? "Recherche…" : "Chercher dans mes documents"}
+                  {busy ? "Okapi cherche…" : "Demander à Okapi"}
                 </button>
-                {documents.length === 0 ? (
+                {user && documents.length === 0 && !draftText.trim() ? (
                   <p className="mt-3 text-xs text-okapi-ink/45">
-                    Ajoute d’abord un document dans le coffre.
+                    Ouvre un modèle, ou ajoute d’abord un document dans le coffre.
                   </p>
                 ) : null}
                 {answer ? (

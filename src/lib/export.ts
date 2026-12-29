@@ -1,9 +1,4 @@
-export function downloadTextFile(
-  content: string,
-  filename: string,
-  mime = "text/html;charset=utf-8",
-) {
-  const blob = new Blob([content], { type: mime });
+export function downloadBlobFile(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -13,6 +8,14 @@ export function downloadTextFile(
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export function downloadTextFile(
+  content: string,
+  filename: string,
+  mime = "text/html;charset=utf-8",
+) {
+  downloadBlobFile(new Blob([content], { type: mime }), filename);
 }
 
 export function slugifyFilename(title: string) {
@@ -78,11 +81,10 @@ function concatBytes(parts: Uint8Array[]) {
   return out;
 }
 
-/** Build a simple uncompressed ZIP and trigger download. */
-export function downloadProjectZip(
-  files: { path: string; content: string }[],
-  zipName: string,
-) {
+export type ZipEntry = { path: string; content: string | Uint8Array };
+
+/** Uncompressed ZIP bytes (store method). */
+export function buildZipBytes(files: ZipEntry[]) {
   const encoder = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -90,9 +92,11 @@ export function downloadProjectZip(
   let fileCount = 0;
 
   for (const file of files) {
-    if (!file.content?.trim()) continue;
     const nameBytes = encoder.encode(file.path.replace(/^\/+/, ""));
-    const data = encoder.encode(file.content);
+    const data =
+      typeof file.content === "string"
+        ? encoder.encode(file.content)
+        : file.content;
     const checksum = crc32(data);
     const localHeader = concatBytes([
       u32(0x04034b50),
@@ -135,7 +139,7 @@ export function downloadProjectZip(
     fileCount += 1;
   }
 
-  if (fileCount === 0) return false;
+  if (fileCount === 0) return null;
 
   const centralDir = concatBytes(centralParts);
   const end = concatBytes([
@@ -149,18 +153,22 @@ export function downloadProjectZip(
     u16(0),
   ]);
 
-  const zip = concatBytes([...localParts, centralDir, end]);
-  const blob = new Blob([zip.buffer as ArrayBuffer], {
-    type: "application/zip",
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = zipName.endsWith(".zip") ? zipName : `${zipName}.zip`;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  return concatBytes([...localParts, centralDir, end]);
+}
+
+/** Build a simple uncompressed ZIP and trigger download. */
+export function downloadProjectZip(
+  files: { path: string; content: string }[],
+  zipName: string,
+) {
+  const zip = buildZipBytes(
+    files.filter((file) => Boolean(file.content?.trim())),
+  );
+  if (!zip) return false;
+
+  downloadBlobFile(
+    new Blob([zip.buffer as ArrayBuffer], { type: "application/zip" }),
+    zipName.endsWith(".zip") ? zipName : `${zipName}.zip`,
+  );
   return true;
 }

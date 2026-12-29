@@ -8,11 +8,15 @@ export type AttachedChatDocument = {
 
 const MAX_BYTES = 2_000_000;
 const MAX_CHARS = 80_000;
-const DOC_EXT = /\.(txt|csv|tsv|md|markdown|json|log|xlsx|xls|pdf)$/i;
+const DOC_EXT = /\.(txt|csv|tsv|md|markdown|json|log|xlsx|xls|pdf|docx)$/i;
 const EXCEL_EXT = /\.xlsx?$/i;
 const PDF_EXT = /\.pdf$/i;
+const WORD_EXT = /\.docx$/i;
 const PDF_MAX_BYTES = 8_000_000;
+const WORD_MAX_BYTES = 8_000_000;
 const PDF_MAX_PAGES = 30;
+export const CHAT_DOCUMENT_ACCEPT =
+  "image/*,.pdf,.docx,.xlsx,.xls,.txt,.csv,.tsv,.md,.markdown,.json,.log,text/plain,text/csv,application/pdf,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export function isExcelFile(file: File) {
   const name = file.name || "";
@@ -31,12 +35,38 @@ export function isPdfFile(file: File) {
   return PDF_EXT.test(name) || type === "application/pdf";
 }
 
+export function isWordFile(file: File) {
+  const name = file.name || "";
+  const type = (file.type || "").toLowerCase();
+  return (
+    WORD_EXT.test(name) ||
+    type ===
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  );
+}
+
 export function isChatDocumentFile(file: File) {
-  if (isExcelFile(file) || isPdfFile(file)) return true;
+  if (isExcelFile(file) || isPdfFile(file) || isWordFile(file)) return true;
   const t = (file.type || "").toLowerCase();
   if (t.startsWith("text/")) return true;
   if (t === "application/json" || t === "text/csv") return true;
   return DOC_EXT.test(file.name || "");
+}
+
+async function wordToText(file: File): Promise<string> {
+  const mammoth = await import("mammoth");
+  const result = await mammoth.extractRawText({
+    arrayBuffer: await file.arrayBuffer(),
+  });
+  const text = (result.value || "")
+    .replace(/\0/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (!text) {
+    throw new Error("Ce fichier Word est vide ou illisible.");
+  }
+  return text;
 }
 
 async function excelToText(file: File): Promise<string> {
@@ -217,19 +247,30 @@ export async function fileToChatDocument(
 ): Promise<AttachedChatDocument> {
   if (!isChatDocumentFile(file)) {
     throw new Error(
-      "Formats acceptés : image, PDF, Excel (.xlsx, .xls), .txt, .csv, .md, .json.",
+      "Formats acceptés : image, PDF, Word (.docx), Excel (.xlsx, .xls), .txt, .csv, .md, .json.",
     );
   }
-  if (file.size > (isPdfFile(file) ? PDF_MAX_BYTES : MAX_BYTES)) {
+  const tooHeavy = isPdfFile(file)
+    ? file.size > PDF_MAX_BYTES
+    : isWordFile(file)
+      ? file.size > WORD_MAX_BYTES
+      : file.size > MAX_BYTES;
+  if (tooHeavy) {
     throw new Error(
-      isPdfFile(file) ? "PDF trop lourd (max 8 Mo)." : "Fichier trop lourd (max ~2 Mo).",
+      isPdfFile(file)
+        ? "PDF trop lourd (max 8 Mo)."
+        : isWordFile(file)
+          ? "Fichier Word trop lourd (max 8 Mo)."
+          : "Fichier trop lourd (max ~2 Mo).",
     );
   }
   const raw = isExcelFile(file)
     ? await excelToText(file)
     : isPdfFile(file)
       ? (await pdfToText(new Uint8Array(await file.arrayBuffer()))).text
-      : await file.text();
+      : isWordFile(file)
+        ? await wordToText(file)
+        : await file.text();
   const trimmed = raw.replace(/\0/g, "").trim();
   if (!trimmed) {
     throw new Error("Fichier vide ou illisible.");
@@ -244,9 +285,11 @@ export async function fileToChatDocument(
       file.type ||
       (isPdfFile(file)
         ? "application/pdf"
-        : isExcelFile(file)
-          ? "application/vnd.ms-excel"
-          : "text/plain"),
+        : isWordFile(file)
+          ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          : isExcelFile(file)
+            ? "application/vnd.ms-excel"
+            : "text/plain"),
     text,
   };
 }

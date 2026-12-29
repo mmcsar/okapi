@@ -9,16 +9,12 @@ import {
 } from "@/lib/llm-quota";
 import { VAULT_MAX_CHARS } from "@/lib/okapi-vault";
 import { assertBodySize } from "@/lib/security";
-import { requireUser } from "@/lib/supabase";
 import { getVaultTemplate } from "@/lib/vault-templates";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
-  const auth = await requireUser(request);
-  if ("error" in auth) return auth.error;
-
   const tooBig = assertBodySize(request, 40_000);
   if (tooBig) return tooBig;
 

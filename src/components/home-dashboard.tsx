@@ -32,6 +32,7 @@ import {
   type AttachedImage,
 } from "@/lib/image";
 import {
+  CHAT_DOCUMENT_ACCEPT,
   fileToChatDocument,
   fileToPdfAttachment,
   isChatDocumentFile,
@@ -1129,7 +1130,7 @@ export function HomeDashboard({
         return;
       }
       setStatus(
-        "Formats : image, PDF, Excel (.xlsx, .xls), .txt, .csv, .md, .json.",
+        "Formats : image, PDF, Word (.docx), Excel (.xlsx, .xls), .txt, .csv, .md, .json.",
       );
     } catch (err) {
       setAttachedImage(null);
@@ -2750,7 +2751,7 @@ export function HomeDashboard({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,.pdf,.xlsx,.xls,.txt,.csv,.tsv,.md,.markdown,.json,.log,text/plain,text/csv,application/pdf,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              accept={CHAT_DOCUMENT_ACCEPT}
               className="hidden"
               onChange={(e) => {
                 void onPickAttachment(e.target.files?.[0] ?? null);
