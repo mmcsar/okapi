@@ -1,5 +1,10 @@
 import { GoogleGenAI } from "@google/genai";
 import Anthropic from "@anthropic-ai/sdk";
+import {
+  anthropicModel,
+  claudeChatMaxTokens,
+  claudeReasoningParams,
+} from "@/lib/anthropic";
 import { honestyClosing, languageInstruction } from "@/lib/i18n";
 import { friendlyLlmError, isLocationBlocked } from "@/lib/llm-errors";
 import { missingLlmMessage, pickProviderForEngine } from "@/lib/llm-provider";
@@ -23,18 +28,20 @@ import type { OkapiEngine } from "@/lib/okapi-engine";
 import { normalizeImageMime } from "@/lib/image";
 import { assertBodySize } from "@/lib/security";
 import type { OkapiAgentLane } from "@/lib/intent";
-import { wantsLiveCurrentFact, wantsMathDiagram } from "@/lib/intent";
+import { routeOkapiChat } from "@/lib/intent-chat-route";
 import { diagramSystemBlock } from "@/lib/chat-diagram";
 import {
   formatUnverifiedOfficeAnswer,
   formatVerifiedOfficeAnswer,
   resolveLiveOfficeFact,
 } from "@/lib/live-facts";
-import {
-  formatCalendarAnswer,
-  shouldServeCalendar,
-} from "@/lib/chat-calendar";
+import { formatCalendarAnswer } from "@/lib/chat-calendar";
 import { focusDocumentText } from "@/lib/document-passages";
+import {
+  searchVaultDocuments,
+  vaultGroundingBlock,
+  type VaultDocBody,
+} from "@/lib/okapi-vault";
 import {
   encodeResearchSourcesHeader,
   researchGroundingSystemBlock,
@@ -45,8 +52,8 @@ import {
   intelligenceSystemBlock,
   loadUserIntelligenceContext,
 } from "@/lib/okapi-intelligence";
-import { formatComputedAnswer, shouldServeComputedAnswer } from "@/lib/okapi-compute";
-import { answerOkapiSchoolChat, schoolTurn } from "@/lib/ai/bridge";
+import { formatComputedAnswer } from "@/lib/okapi-compute";
+import { answerOkapiSchoolChat } from "@/lib/ai/bridge";
 import {
   okapiTurnBrief,
   turnNeedsDeepReasoning,
@@ -60,6 +67,8 @@ import {
 } from "@/lib/studio-files";
 
 export const runtime = "nodejs";
+/** Opus 5.5 à effort élevé peut réfléchir avant le premier mot. */
+export const maxDuration = 60;
 
 function buildSystem(
   language?: string | null,
@@ -81,8 +90,8 @@ DEBUG MODE:
     lane === "creer"
       ? `
 LANE = CRÉATEUR (builders / apps):
-- STACK Okapi Studio / Preview: ${OKAPI_STUDIO_STACK}. Preview live = surtout app.html. React/Next/Flutter/Python = fichiers Studio + ZIP (pas Preview native sauf HTML).
-- If the user asks Java, C#, Go, PHP, Ruby, Rust, Kotlin (hors Flutter), Swift, etc.: answer in French like: « Okapi livre ${OKAPI_STUDIO_STACK}. Pour Java (ou …), je peux t’expliquer / te donner un extrait, pas un projet Studio complet. » Then offer an HTML/React/Flutter equivalent if they want a buildable Okapi app. Never promise Studio Accept / Preview for unsupported languages.
+- STACK Okapi Studio / Preview: pour l’instant HTML (app.html) selon la demande. React/Next/Flutter/Python/SQL seulement si le brief les demande. Preview live = app.html.
+- If the user asks Java, C#, Go, PHP, Ruby, Rust, Kotlin (hors Flutter), Swift, etc.: answer in French like: « Okapi livre ${OKAPI_STUDIO_STACK}. Pour Java (ou …), je peux t’expliquer / te donner un extrait, pas un projet Studio complet. » Then offer an HTML equivalent if they want a buildable Okapi app. Never promise Studio Accept / Preview for unsupported languages.
 - If the user message already starts with « Crée… » / « Génère… » / « Fais une app… »: the Accueil UI builds the Preview — reply in 1–2 short sentences (what will appear). Do NOT ask them to resend the same brief. Do NOT invent that the app is already finished before Preview exists.
 - If they describe an app WITHOUT « Crée… »: give a very short plan (max 3 bullets) + ONE ready-to-copy line starting with « Crée… ». No long essays.
 - Prefer RDC defaults when relevant: prix CDF, WhatsApp, Mobile Money (M-Pesa / Airtel / Orange), français simple.
@@ -263,13 +272,23 @@ export async function POST(request: Request) {
   if (!quota.ok) return quotaExceededResponse(quota);
   // Gouverneurs seulement : réponse figée (DB) — jamais le LLM pour inventer un nom.
   // Ministres / maires / actu → LLM + research grounding (pas de refus « gouverneur »).
-  const liveFact = wantsLiveCurrentFact(message);
+  const historyEarly = Array.isArray(body?.history)
+    ? body.history.slice(-24)
+    : [];
+  const routed = routeOkapiChat({
+    message,
+    lane,
+    hasImage,
+    hasDocument,
+    debug: Boolean(body?.debug),
+    history: historyEarly,
+  });
   let verifiedDirect: string | null = null;
-  if (liveFact) {
+  if (routed.liveFact) {
     const packet = await resolveLiveOfficeFact(message);
     if (packet) {
       verifiedDirect =
-        formatVerifiedOfficeAnswer(packet, wantsProof(message)) ??
+        formatVerifiedOfficeAnswer(packet, routed.proof) ??
         formatUnverifiedOfficeAnswer(message);
     }
   }
@@ -285,14 +304,7 @@ export async function POST(request: Request) {
   }
 
   // Calendrier : SVG programmé (dates exactes) — pas le LLM (grilles texte souvent fausses).
-  const historyEarly = Array.isArray(body?.history)
-    ? body.history.slice(-24)
-    : [];
-  if (
-    !hasImage &&
-    !hasDocument &&
-    shouldServeCalendar(message, historyEarly)
-  ) {
+  if (routed.calendar) {
     return new Response(formatCalendarAnswer(message, historyEarly), {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
@@ -303,7 +315,7 @@ export async function POST(request: Request) {
   }
 
   // Travail scolaire : le cerveau FUNZA d’Okapi répond, le chat Accueil ne refait pas le tuteur.
-  const school = schoolTurn(message, historyEarly);
+  const school = routed.school;
   if (school) {
     try {
       const text = await answerOkapiSchoolChat(request, {
@@ -338,7 +350,7 @@ export async function POST(request: Request) {
   }
 
   // Calcul vérifié : le moteur répond, le modèle ne réécrit pas les chiffres.
-  if (!hasImage && !hasDocument && shouldServeComputedAnswer(message)) {
+  if (routed.compute) {
     const computed = formatComputedAnswer(message);
     if (computed) {
       return new Response(computed, {
@@ -351,11 +363,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const wantResearch =
-    lane === "conseil" &&
-    !hasImage &&
-    !hasDocument &&
-    !wantsMathDiagram(message);
+  const wantResearch = routed.research;
 
   const lastFactAsk = [...historyEarly]
     .reverse()
@@ -371,7 +379,7 @@ export async function POST(request: Request) {
       ? `${lastFactAsk} ${message}`
       : message;
 
-  const [research, memoryBlock] = await Promise.all([
+  const [research, memoryBlock, vaultBlock] = await Promise.all([
     wantResearch
       ? resolveResearchGrounding(researchMessage)
       : Promise.resolve(null),
@@ -390,17 +398,34 @@ export async function POST(request: Request) {
         return "";
       }
     })(),
+    (async () => {
+      try {
+        if (hasDocument || hasImage || isSimpleGreeting(message)) return "";
+        const session = await getUserFromAuthHeader(request);
+        if (!session) return "";
+        const { data, error } = await session.supabase
+          .from("vault_documents")
+          .select("id, title, kind, body_text")
+          .eq("user_id", session.user.id)
+          .order("created_at", { ascending: false })
+          .limit(40);
+        if (error || !data?.length) return "";
+        const hits = searchVaultDocuments(data as VaultDocBody[], message);
+        return hits.length ? `\n\n${vaultGroundingBlock(hits)}` : "";
+      } catch {
+        return "";
+      }
+    })(),
   ]);
-  const showProof = wantsProof(message);
+  const showProof = routed.proof;
   const researchBlock = research
     ? researchGroundingSystemBlock(research, language, showProof)
     : "";
 
-  const diagramBlock =
-    !hasImage && wantsMathDiagram(message) ? diagramSystemBlock(message) : "";
+  const diagramBlock = routed.diagram ? diagramSystemBlock(message) : "";
 
   const system =
-    buildSystem(language, Boolean(body?.debug), lane, showProof) +
+    buildSystem(language, routed.debug, lane, showProof) +
     (hasImage
       ? `\n\nVISION: An image is attached — you can see it. Describe accurately in the user’s language. If something is unclear, blurry, or illegible, say so — do not invent text or details.`
       : "") +
@@ -410,6 +435,7 @@ export async function POST(request: Request) {
     diagramBlock +
     researchBlock +
     memoryBlock +
+    vaultBlock +
     (typeof body?.recall === "string" && body.recall.trim()
       ? `\n\n${body.recall.trim().slice(0, 6000)}`
       : "") +
@@ -480,7 +506,8 @@ export async function POST(request: Request) {
       history,
       image,
       system,
-      Boolean(researchBlock) || needsStrict ? 12_000 : 8_192,
+      claudeChatMaxTokens(reasoningEffort),
+      reasoningEffort ?? "high",
     ),
     research,
   );
@@ -729,7 +756,8 @@ async function streamClaude(
   history: { role: "user" | "assistant"; content: string }[],
   image: ImagePart | null,
   system: string,
-  maxTokens = 8_192,
+  maxTokens = 16_000,
+  effort: "low" | "medium" | "high" | "xhigh" = "high",
 ) {
   const key = process.env.ANTHROPIC_API_KEY!;
   const anthropic = new Anthropic({ apiKey: key });
@@ -759,10 +787,11 @@ async function streamClaude(
   ];
 
   const stream = anthropic.messages.stream({
-    model: process.env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5",
+    model: anthropicModel(),
     max_tokens: maxTokens,
     system,
     messages,
+    ...claudeReasoningParams(effort),
   });
 
   const encoder = new TextEncoder();

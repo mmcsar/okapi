@@ -22,6 +22,8 @@ export function proxy(request: NextRequest) {
       pathname.startsWith("/api/generate") ||
       pathname.startsWith("/api/studio-edit") ||
       pathname.startsWith("/api/studio-project") ||
+      pathname.startsWith("/api/vault/ask") ||
+      pathname.startsWith("/api/vault/draft") ||
       pathname.startsWith("/api/speech") ||
       pathname.startsWith("/api/bridge");
     const isAuthHeavy =

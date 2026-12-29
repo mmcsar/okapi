@@ -47,10 +47,6 @@ import {
   type OkapiLangCode,
 } from "@/lib/i18n";
 import {
-  wantsAppBuild,
-  wantsDebug,
-  wantsImageGen,
-  wantsVideoGen,
   extractImagePrompt,
   extractVideoPrompt,
   chatDeniedBuilder,
@@ -58,6 +54,7 @@ import {
   setStoredAgentLane,
   subscribeStoredAgentLane,
 } from "@/lib/intent";
+import { routeOkapiTurn } from "@/lib/intent-router";
 import { stripUnsolicitedProof, wantsProof } from "@/lib/okapi-reasoning";
 import { resolveGenerateMode, wantsLargeProject } from "@/lib/fullstack";
 import {
@@ -1340,42 +1337,34 @@ export function HomeDashboard({
     const docPayload = attachedDoc;
     // Image ou document → agent chat (pas le builder HTML).
     const activeLang = getStoredLanguage();
-    const largeAsk =
-      !imagePayload && !docPayload && wantsLargeProject(trimmed);
-    const debug =
-      debugArmed ||
-      (!imagePayload && !docPayload && wantsDebug(trimmed));
-    // Vidéo temporairement masquée (HeyGen) — retirer le `false &&` pour réactiver.
-    const videoGen =
-      false &&
-      !imagePayload &&
-      !docPayload &&
-      Boolean(trimmed) &&
-      wantsVideoGen(trimmed);
-    const imageGen =
-      !videoGen &&
-      !imagePayload &&
-      !docPayload &&
-      Boolean(trimmed) &&
-      wantsImageGen(trimmed);
-    // Debug + Preview = corriger l’app (les 2 lanes) ; sinon build selon lane
-    const build =
-      !imagePayload &&
-      !docPayload &&
-      !imageGen &&
-      !videoGen &&
-      (wantsAppBuild(trimmed, Boolean(previewHtml), agentLane) ||
-        (debug && Boolean(previewHtml)));
-    const mode = build
-      ? resolveGenerateMode(
-          trimmed,
-          previewSql || previewApi || largeAsk ? "fullstack" : "auto",
-        )
-      : null;
     const historyForChat = messages
       .filter((m) => m.content?.trim())
       .slice(-12)
       .map((m) => ({ role: m.role, content: m.content }));
+    const route = routeOkapiTurn({
+      message: trimmed,
+      lane: agentLane,
+      hasPreview: Boolean(previewHtml),
+      hasImage: Boolean(imagePayload),
+      hasDocument: Boolean(docPayload),
+      debugArmed,
+      history: historyForChat,
+      // Vidéo temporairement masquée (HeyGen) — passer videoEnabled à true pour réactiver.
+      videoEnabled: false,
+    });
+    const largeAsk =
+      !imagePayload && !docPayload && wantsLargeProject(trimmed);
+    const debug = route.debug;
+    const videoGen = route.videoGen;
+    const imageGen = route.imageGen;
+    // Debug + Preview = corriger l’app (les 2 lanes) ; sinon build selon lane
+    const build = route.build;
+    const mode = build
+      ? resolveGenerateMode(
+          trimmed,
+          previewSql || previewApi ? "fullstack" : "auto",
+        )
+      : null;
     const snap = snapRef.current;
     const artifactFiles = listFilledArtifactLabels(
       artifactsFromSnap(snap),
@@ -1517,14 +1506,7 @@ export function HomeDashboard({
 
     try {
       // Calendrier local (dates exactes + widget) — ne dépend pas du LLM / HMR API.
-      if (
-        !imagePayload &&
-        !docPayload &&
-        !videoGen &&
-        !imageGen &&
-        !build &&
-        shouldServeCalendar(trimmed, historyForChat)
-      ) {
+      if (route.channel === "calendar") {
         setAssistant(formatCalendarAnswer(trimmed, historyForChat));
         setStatus(null);
         return;
@@ -1813,9 +1795,7 @@ export function HomeDashboard({
               language: activeLang,
               mode: resolveGenerateMode(
                 buildMessage,
-                previewSql || previewApi || wantsLargeProject(buildMessage)
-                  ? "fullstack"
-                  : "auto",
+                previewSql || previewApi ? "fullstack" : "auto",
               ),
               engine,
               currentHtml: previewHtml ?? undefined,

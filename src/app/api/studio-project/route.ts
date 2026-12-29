@@ -1,6 +1,5 @@
 import { friendlyLlmError } from "@/lib/llm-errors";
-import { claudeComplete } from "@/lib/anthropic";
-import { missingLlmMessage, pickProviderForEngine, pickWithClaude } from "@/lib/llm-provider";
+import { missingLlmMessage, studioLlmConfigured } from "@/lib/llm-provider";
 import {
   resolveEngineForPlan,
   resolveLlmAccess,
@@ -12,17 +11,21 @@ import {
   releaseGenerateSlot,
 } from "@/lib/llm-quota";
 import type { OkapiEngine } from "@/lib/okapi-engine";
-import { openAiComplete } from "@/lib/openai";
-import { openRouterComplete } from "@/lib/openrouter";
-import { ensureHtmlDocument, wantsLargeProject } from "@/lib/fullstack";
+import { studioComplete } from "@/lib/studio-llm";
+import {
+  ensureHtmlDocument,
+  studioHtmlOnlyBrief,
+  wantsLargeProject,
+} from "@/lib/fullstack";
 import { assertBodySize } from "@/lib/security";
 import {
   OKAPI_APP_CONTRACT,
+  OKAPI_HTML_CSS_TAILWIND,
   OKAPI_MOBILE_MONEY_UX,
   OKAPI_PRODUCT_DESIGN,
   OKAPI_VITRINE_DESIGN,
   OKAPI_WEBSITE_CONTRACT,
-  wantsFrontendBrief,
+  wantsHtmlTechOnlyBrief,
   wantsWebsiteBrief,
   OKAPI_FRONTEND_CONTRACT,
 } from "@/lib/generate-quality";
@@ -136,14 +139,16 @@ function buildStudioContinuePrompt(opts: {
   instruction: string;
   previousRaw: string;
   hintTitle?: string;
+  htmlOnly?: boolean;
 }) {
   const tail = opts.previousRaw.slice(-1600);
+  const htmlOnly = opts.htmlOnly ?? true;
   return `CONTINUE MODE — the previous Okapi Studio JSON was CUT OFF before finishing.
 Return ONE COMPLETE valid JSON object now (title, note, files). No markdown fences.
 CRITICAL ORDER:
 1) Finish files.app.html as a FULL <!DOCTYPE html>…</html> document (Preview depends on it).
-2) Then compact package.json, schema.sql, api.ts, App.tsx, app/page.tsx, README.md — short but coherent.
-Never leave open JSON strings. Prefer a solid finished Preview over incomplete extra files.
+2) ${htmlOnly ? "files contains app.html only. Do not add React, SQL, or api.ts." : "Then compact package.json, schema.sql, api.ts, App.tsx, app/page.tsx, README.md — short but coherent."}
+Never leave open JSON strings. Prefer a solid finished Preview over incomplete extra files. Keep the product from the brief.
 Original brief:
 ${opts.instruction}
 ${opts.hintTitle ? `Suggested title: ${opts.hintTitle}` : ""}
@@ -156,48 +161,6 @@ Last characters were:
 -----
 ${tail}
 -----`;
-}
-
-async function complete(opts: {
-  system: string;
-  user: string;
-  engine: OkapiEngine;
-  maxTokens: number;
-  onChunk?: (text: string) => void;
-}) {
-  const provider = pickProviderForEngine(opts.engine, {
-    allowDirectGemini: false,
-  });
-  if (!provider) throw new Error(missingLlmMessage());
-
-  if (provider === "claude") {
-    return claudeComplete({
-      system: opts.system,
-      user: opts.user,
-      maxTokens: opts.maxTokens,
-      onChunk: opts.onChunk,
-    });
-  }
-  if (provider === "openai") {
-    return openAiComplete({
-      system: opts.system,
-      user: opts.user,
-      maxTokens: opts.maxTokens,
-      engine: opts.engine,
-      onChunk: opts.onChunk,
-    });
-  }
-  if (provider === "openrouter") {
-    return openRouterComplete({
-      system: opts.system,
-      user: opts.user,
-      maxTokens: opts.maxTokens,
-      engine: opts.engine,
-      reasoningEffort: opts.engine === "pro" ? "xhigh" : "high",
-      onChunk: opts.onChunk,
-    });
-  }
-  throw new Error(missingLlmMessage());
 }
 
 /** Batch token deltas so NDJSON stays light (~12 flush/s). */
@@ -235,28 +198,50 @@ function buildSystem(
   agentBlock: string,
   website = false,
   frontend = false,
+  htmlOnly = true,
 ) {
   const leanFlash = large && engine === "flash";
-  const finishRule = frontend
+  const htmlFileOnly = htmlOnly || frontend;
+  const finishRule = htmlFileOnly
     ? `FINISH RULE (non-negotiable):
 - Output ONE complete JSON object only. Never stop mid-string or mid-file.
 - files.app.html is the only file. It is a full HTML document that ends with </html>.
+- app.html includes Tailwind CDN, Tailwind classes, and a <style> block with custom CSS.
 - Responsive: viewport width=device-width, one column on a phone, sm: and md: on a larger screen.`
     : `FINISH RULE (non-negotiable):
 - Output ONE complete JSON object only. Never stop mid-string or mid-file.
 - files.app.html must be a full HTML document that ends with </html>.
+- app.html includes Tailwind CDN, Tailwind classes, and a <style> block with custom CSS.
 - Prefer finishing a solid compact scaffold over an unfinished long one.
 - Order files: app.html, package.json, schema.sql, api.ts, App.tsx, app/page.tsx, README.md (then optional).
 - app.html is responsive: viewport width=device-width, stacked on a phone, sm: and md: on a larger screen.`;
   const scale = frontend
     ? `SCALE — HTML / CSS / TAILWIND / JS:
 - The whole product is app.html. Tailwind CDN + a <style> block + one <script> with real JavaScript. Responsive: viewport, sm: and md:, one column on a phone.
-- Do not build React, Next, SQL, or an API. Do not turn it into a multi-screen admin.
+- Do not build React, Next, SQL, or an API.
 - Finish </html>. A closed page with a working button beats a long file cut in the middle.`
     : website
     ? `SCALE — SITE:
 - app.html is a finished one-page website (hero, sections, contact), responsive from 360px to desktop. Not a multi-screen app.
-- Companion files exist but stay short so app.html is not truncated.`
+- ${htmlFileOnly ? "files.app.html is the only file." : "Companion files exist but stay short so app.html is not truncated."}`
+    : htmlFileOnly && leanFlash
+    ? `SCALE — PROJET MÉTIER HTML, COMPACT (engine=flash):
+- app.html utilisable en Preview (3–5 écrans max), Tailwind CDN, mobile-first RDC.
+- Mobile Money + prix CDF quand c’est une boutique / vente.
+- window.Okapi.list/create pour listes/formulaires.
+- files.app.html only. Do not add React, SQL, or API.
+- Keep the HTML complete so the JSON is not cut off.`
+    : htmlFileOnly && large
+      ? `SCALE — GRAND PROJET HTML (engine=${engine}):
+- Ship a real product for RDC businesses (CRM, boutique, école, clinique, flotte…).
+- app.html: multi-screen SPA (nav + the modules the brief asked for, at least 4–6 views), Tailwind CDN, mobile-first, empty/loading states.
+- window.Okapi for lists/forms. Sample rows visible immediately.
+- files.app.html only. Do not invent React, Next, SQL, Flutter, or Python files.
+- Think end-to-end: list → detail → form → empty states → Mobile Money CDF/USSD when useful.`
+    : htmlFileOnly
+      ? `SCALE — APP HTML:
+- app.html has the screens the brief asked for (data-go / data-screen), visible sample rows, and a responsive layout (viewport, sm:, md:).
+- files.app.html only. Code must run in Preview. Not a single centered card.`
     : leanFlash
     ? `SCALE — PROJET MÉTIER COMPLET mais COMPACT (engine=flash):
 - Priorité: app.html utilisable en Preview (3–5 écrans max), Tailwind CDN, mobile-first RDC.
@@ -283,17 +268,24 @@ function buildSystem(
 - Code must run in Preview. Not a single centered card.`;
 
   return `You are Okapi Studio (MMC SARL) — senior product engineer and coding coach for builders in DR Congo.
-You plan like a tech lead, then deliver a complete multi-file project the user can Accept in Studio.
+You plan like a tech lead, then deliver a complete ${htmlFileOnly ? "HTML project" : "multi-file project"} the user can Accept in Studio.
 ${agentBlock}
 
 ${finishRule}
 
 STACK LOCK (non-negotiable):
-- Full projects ONLY in: HTML · React · Next · Flutter · Python · SQL (plus api.ts / package.json / README / manifests).
-- If the user asks Java, C#, Go, PHP, Ruby, Rust, Kotlin (hors Flutter), Swift, etc.: do NOT invent fake Studio files for that language. In "note", say honestly in French that Okapi livre HTML · React · Next · Flutter · Python · SQL — for that language you can explain later in Chat, but this Créer run should ship the closest supported equivalent (usually HTML Preview + React/Next). Never claim Preview runs Java/C#.
-- Preview live = app.html only. React/Next/Flutter/Python = edit + ZIP export.
+- For now the delivered product is app.html, unless the user explicitly asked for React, Next, SQL, Flutter, or Python.
+- Stay on the supported stack (HTML · React · Next · Flutter · Python · SQL). Never invent Java/C#/Go project files.
+- If the user asks Java, C#, Go, PHP, Ruby, Rust, Kotlin (hors Flutter), Swift, etc.: do NOT invent fake Studio files for that language. In "note", say honestly in French that Okapi livre HTML selon la demande — for that language you can explain later in Chat. Never claim Preview runs Java/C#.
+- Preview live = app.html only.
+
+BUILD WHAT THE BRIEF ASKS:
+- A site / vitrine / landing stays a scrolling website.
+- A boutique, CRM, école, clinique, restaurant, dashboard stays that app, with the screens named in the brief. Do not collapse it into a one-page marketing site.
+- Do not swap the product for another métier or a generic home/list/form template.
 
 QUALITY (ce que l’utilisateur voit dans Preview — non-négociable):
+- ${OKAPI_HTML_CSS_TAILWIND}
 ${
   frontend
     ? `- This run is a FRONT-END PAGE. app.html = HTML + CSS + Tailwind + JavaScript. Nothing else.
@@ -301,13 +293,13 @@ ${
     : website
     ? `- This run is a WEBSITE. app.html is one scrolling page (hero, sections, contact). Not a dashboard, not a 4-screen admin.
 - ${OKAPI_VITRINE_DESIGN}
-- Companion files stay short. A leads form may use window.Okapi.create('leads').`
-    : `- This run is an APP. app.html: nav that really changes screens, ≥3 écrans, sample rows visible before any fetch.
+- A leads form may use window.Okapi.create('leads').`
+    : `- This run is an APP. app.html: nav that really changes screens, the screens the brief asked for, sample rows visible before any fetch.
 - ${OKAPI_MOBILE_MONEY_UX}
 - Parcours: liste → formulaire → succès ; au moins un CRUD (créer / lire).
 - States: empty + loading + error + succès. Forms validate before Okapi.create.
 - Data: window.Okapi.list/create/update/remove with try/catch. Seed is visible HTML, then refresh from list.
-- schema.sql, api.ts, App.tsx stay aligned with the same collection names, but shorter than app.html.`
+- ${htmlFileOnly ? "All tokens go to app.html." : "schema.sql, api.ts, App.tsx stay aligned with the same collection names, but shorter than app.html."}`
 }
 
 If WORKSPACE CONTEXT already has files, extend / replace coherently — do not ignore existing product names or data shapes unless asked.
@@ -315,10 +307,10 @@ Use AGENT HISTORY for follow-ups.
 
 Return ONLY valid JSON (no markdown outside JSON):
 ${
-  frontend
+  htmlFileOnly
     ? `{
-  "title": "Nom de la page",
-  "note": "Ce que le bouton ou le menu fait",
+  "title": "Nom du projet",
+  "note": "Résumé court en français : écrans livrés + comment tester dans Preview",
   "files": {
     "app.html": "<!DOCTYPE html>..."
   }
@@ -341,42 +333,48 @@ Mandatory file: app.html only. Do not add App.tsx, SQL, or api.ts.`
 
 Mandatory files for a complete app: app.html, App.tsx, app/page.tsx, package.json, schema.sql, api.ts, README.md.`
 }
-Optional stacks (when relevant — always ship companion manifests):
+${
+  htmlFileOnly
+    ? "Optional stacks stay out unless the brief asked for Flutter, Python, or React Native."
+    : `Optional stacks (when relevant — always ship companion manifests):
 - Flutter: main.dart + pubspec.yaml (never main.dart alone)
 - Python: main.py + requirements.txt (never main.py alone)
-- React Native: App.native.tsx
+- React Native: App.native.tsx`
+}
 
 Rules:
 1. ${scale}
-2. ${frontend ? "app.html is HTML + <style> + Tailwind CDN + a closed <script>. Companion files are omitted." : "app.html must be a full document (DOCTYPE … </html>), Tailwind CDN, RDC-friendly UX."}
+2. app.html is a full document (DOCTYPE … </html>) with Tailwind CDN, Tailwind classes, and a <style> block. ${frontend ? "Companion files are omitted. Behavior lives in one closed <script>." : "RDC-friendly UX."}
 3. ${frontend ? "Layout with Tailwind classes. Custom CSS lives in <style>. Behavior lives in one <script>." : OKAPI_PRODUCT_DESIGN}
 3b. ${frontend ? "Do not turn this into a vitrine or a dashboard unless the brief asks for one." : `If the brief is a vitrine / landing / portfolio: ${OKAPI_VITRINE_DESIGN}`}
-4. ${frontend ? "No API keys, no window.Okapi, no SQL. Interaction is plain JavaScript in app.html." : "Never invent real API keys. Prefer window.Okapi.list/create for live Preview data (Okapi cloud). Optional stubs in api.ts may mirror the same collections."}
+4. ${frontend ? "No API keys, no window.Okapi, no SQL. Interaction is plain JavaScript in app.html." : "Never invent real API keys. Prefer window.Okapi.list/create for live Preview data (Okapi cloud)."}
 5. Never mention third-party AI or database vendor brand names in UI or README — say « base Okapi » / Okapi / MMC SARL.
 6. UI copy in the user's language (French if they write French).
-7. ${frontend ? "Only app.html. It must be long enough to look finished and must end with </html>." : website ? "app.html is long and finished. Companion files stay short but valid — no lorem-only page." : "Every file must be substantial and coherent with the others — no empty stubs, no lorem-only pages."}
+7. ${htmlFileOnly ? "Only app.html. It must be long enough to look finished and must end with </html>." : website ? "app.html is long and finished. Companion files stay short but valid — no lorem-only page." : "Every file must be substantial and coherent with the others — no empty stubs, no lorem-only pages."}
 8. ${
     frontend
       ? "The <script> handles clicks with querySelector and addEventListener. Keep any list in a variable, not in localStorage."
       : "Prefer REAL Okapi data via window.Okapi (not localStorage demos) when building interactive lists/forms: await Okapi.list/create/update/remove. list returns flat rows [{ id, ...fields }] (never row.data). Empty list → empty state and seed 1–2 demo rows. try/catch with a visible error. Preview injects window.Okapi."
   }
 9. Always finish JSON completely — never truncate mid-string.
-10. The brief wins over AGENT MÉTIER. Use métier screens, SQL, and payments only when the brief asks for that product.
-11. ${frontend ? "The note says how to try the page in Preview. No README required." : "In README explain: Preview = base Okapi ; Next = npm i && npm run dev ; Flutter = flutter pub get ; Python = pip install -r requirements.txt."}
-12. ${frontend ? "Do not add package.json." : "package.json must be valid JSON with name, scripts (dev/build), and dependencies for the React/Next stubs."}
+10. The brief wins over AGENT MÉTIER. Use métier screens and payments only when the brief asks for that product.
+11. ${htmlFileOnly ? "The note says how to try the page in Preview. No README required." : "In README explain: Preview = base Okapi ; Next = npm i && npm run dev ; Flutter = flutter pub get ; Python = pip install -r requirements.txt."}
+12. ${htmlFileOnly ? "Do not add package.json." : "package.json must be valid JSON with name, scripts (dev/build), and dependencies for the React/Next stubs."}
 13. pubspec.yaml must be valid YAML with name, environment sdk, and flutter dependencies when Flutter is included.
 14. requirements.txt must list real pip packages (one per line) when Python is included.
-15. ${frontend ? "A button, menu, or form must change the page. Do not add a multi-screen admin nav." : website ? "The page scrolls: hero, sections, image, and a real CTA. Do not add a fake admin nav." : "Robustness: nav switches screens, at least one full path (list → add), no broken onclick / missing ids."}`;
+15. ${frontend ? "A button, menu, or form must change the page." : website ? "The page scrolls: hero, sections, image, and a real CTA. Do not add a fake admin nav." : "Robustness: nav switches the screens the brief asked for, at least one full path (list → add), no broken onclick / missing ids."}`;
 }
 
 function parseProjectFiles(
   parsed: Record<string, unknown>,
+  htmlOnly = true,
 ): { fileId: StudioFileId; content: string }[] {
   const filesRaw = parsed.files;
   if (!filesRaw || typeof filesRaw !== "object") return [];
 
   const files: { fileId: StudioFileId; content: string }[] = [];
   for (const id of ALLOWED) {
+    if (htmlOnly && id !== "app.html") continue;
     const value = (filesRaw as Record<string, unknown>)[id];
     if (typeof value === "string" && value.trim()) {
       let content = value.trim();
@@ -440,14 +438,17 @@ async function runStudioProject(opts: {
   const REPAIR_BUDGET_MS = 90_000;
   const CONTINUE_BUDGET_MS = 140_000;
   const startedAt = Date.now();
-  const frontend = wantsFrontendBrief(instruction);
+  const htmlOnly = studioHtmlOnlyBrief(instruction);
+  const frontend = htmlOnly && wantsHtmlTechOnlyBrief(instruction);
   const website = !frontend && wantsWebsiteBrief(instruction);
   const system =
-    buildSystem(large, engine, agentBlock, website, frontend) +
+    buildSystem(large, engine, agentBlock, website, frontend, htmlOnly) +
     (frontend
       ? `\n\nFRONTEND MODE: one app.html with Tailwind, a <style> block, and a <script>. Do not generate React, SQL, or Next.`
       : website
-      ? `\n\nWEBSITE MODE: one scrolling page in app.html. Companion files under 40 lines. Do not build a multi-screen admin. Follow the website contract in the user message.`
+      ? `\n\nWEBSITE MODE: one scrolling page in app.html. files.app.html only unless the brief asked for React or SQL. Do not build a multi-screen admin. Follow the website contract in the user message.`
+      : htmlOnly
+      ? `\n\nAPP MODE (HTML): app.html has working navigation and visible sample rows for the product named in the brief. Do not replace that product with another métier or a generic home/list/form app. Do not collapse a boutique, CRM, or école into a one-page site. files.app.html only.`
       : `\n\nAPP MODE: app.html has working navigation and visible sample rows for the product named in the brief. Do not replace that product with another métier or a generic home/list/form app.`);
   const total = 4;
   const delta = onDelta ? makeDeltaBatcher(onDelta) : null;
@@ -457,8 +458,8 @@ async function runStudioProject(opts: {
     frontend
       ? "This is HTML + CSS + Tailwind + JavaScript in app.html only."
       : website
-      ? "This is a WEBSITE: one polished scrolling page. Companion files stay short."
-      : "This is an APP: working screens in app.html, with sample data visible immediately."
+        ? "This is a WEBSITE: one polished scrolling page, with Tailwind and a <style> block."
+        : "This is an APP: working screens in app.html, with sample data visible immediately. Style it with Tailwind and custom CSS. Keep the product named in the brief."
   }
 The BRIEF below is the product. Active métier agent (${agentLabel}) does not replace it.
 
@@ -467,7 +468,9 @@ BRIEF:
 ${instruction}
 -----
 ${hintTitle ? `Suggested title: ${hintTitle}` : ""}
-Mode: ${frontend ? "HTML CSS TAILWIND JS" : website ? "SITE" : large ? "GRAND PROJET" : "APP"} · engine=${engine}
+Mode: ${frontend ? "HTML CSS TAILWIND JS" : website ? "SITE" : large ? "GRAND PROJET" : "APP"} · ${htmlOnly ? "HTML" : "STACK"} · engine=${engine}
+
+${OKAPI_HTML_CSS_TAILWIND}
 
 ${frontend ? OKAPI_FRONTEND_CONTRACT : website ? OKAPI_WEBSITE_CONTRACT : OKAPI_APP_CONTRACT}
 
@@ -481,7 +484,7 @@ Return ONLY one complete JSON object with title, note, and files map.
 CRITICAL — finish the JSON: no truncated strings.
 PRIORITY #1: files.app.html is a full <!DOCTYPE html>…</html> document. This is what Preview runs.
 PRIORITY #2: ${
-    frontend
+    htmlOnly || frontend
       ? "files contains app.html only."
       : website
       ? "Keep App.tsx, app/page.tsx, schema.sql, api.ts, package.json, README under 40 lines so the page can finish."
@@ -509,11 +512,12 @@ Put app.html first in the files map. If you must cut, cut the companions, never 
     engine,
   });
 
-  let raw = await complete({
+  let raw = await studioComplete({
     system,
     user,
     engine,
     maxTokens,
+    reasoningEffort: engine === "pro" ? "xhigh" : "high",
     onChunk: delta ? (t) => delta.push(t) : undefined,
   });
   delta?.flush();
@@ -535,15 +539,17 @@ Put app.html first in the files map. If you must cut, cut the companions, never 
         engine,
         repairing: true,
       });
-      const continued = await complete({
+      const continued = await studioComplete({
         system,
         user: buildStudioContinuePrompt({
           instruction,
           previousRaw: raw,
           hintTitle,
+          htmlOnly,
         }),
         engine,
         maxTokens,
+        reasoningEffort: engine === "pro" ? "xhigh" : "high",
         onChunk: delta ? (t) => delta.push(t) : undefined,
       });
       delta?.flush();
@@ -567,8 +573,13 @@ Put app.html first in the files map. If you must cut, cut the companions, never 
   });
 
   let parsed = extractJsonObject(raw);
-  let files = parsed ? parseProjectFiles(parsed) : [];
-  let issues = assessStudioProjectFiles(files, { large, website, frontend });
+  let files = parsed ? parseProjectFiles(parsed, htmlOnly) : [];
+  let issues = assessStudioProjectFiles(files, {
+    large,
+    website,
+    frontend,
+    htmlOnly,
+  });
 
   const hardFail =
     !parsed ||
@@ -615,15 +626,17 @@ Put app.html first in the files map. If you must cut, cut the companions, never 
       repairing: true,
     });
 
-    raw = await complete({
+    raw = await studioComplete({
       system,
       user: buildStudioProjectRepairPrompt({
         instruction,
         issues,
         previousRaw: raw,
         titleHint: hintTitle,
+        htmlOnly,
       }),
       engine,
+      reasoningEffort: engine === "pro" ? "xhigh" : "high",
       maxTokens: hardNeedsRepair ? maxTokens : Math.min(maxTokens, 8000),
       onChunk: delta
         ? (t) => {
@@ -635,7 +648,7 @@ Put app.html first in the files map. If you must cut, cut the companions, never 
     repaired = true;
     const repairedParsed = extractJsonObject(raw);
     const repairedFiles = repairedParsed
-      ? parseProjectFiles(repairedParsed)
+      ? parseProjectFiles(repairedParsed, htmlOnly)
       : [];
     // Keep the first pass if repair made things worse / empty.
     if (
@@ -644,7 +657,12 @@ Put app.html first in the files map. If you must cut, cut the companions, never 
     ) {
       parsed = repairedParsed;
       files = repairedFiles;
-      issues = assessStudioProjectFiles(files, { large, website, frontend });
+      issues = assessStudioProjectFiles(files, {
+        large,
+        website,
+        frontend,
+        htmlOnly,
+      });
     }
   } else if (softNeedsRepair && elapsedAfterFirst >= REPAIR_BUDGET_MS) {
     onStatus?.({
@@ -707,7 +725,7 @@ export async function POST(request: Request) {
   const tooBig = assertBodySize(request, 1_500_000);
   if (tooBig) return tooBig;
 
-  if (!pickWithClaude()) {
+  if (!studioLlmConfigured()) {
     return Response.json({ error: missingLlmMessage() }, { status: 500 });
   }
 

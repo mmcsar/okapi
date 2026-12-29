@@ -228,7 +228,7 @@ export function friendlyLlmError(err: unknown) {
     return "Okapi est temporairement indisponible. Réessaie plus tard.";
   }
 
-  if (/OPENAI|ANTHROPIC|GEMINI|OPENROUTER|LLM_PROVIDER|API_KEY/i.test(msg)) {
+  if (/OPENAI|ANTHROPIC|GEMINI|OPENROUTER|XAI_|GROK_|LLM_PROVIDER|API_KEY/i.test(msg)) {
     return "Okapi est temporairement indisponible. Recharge la page et réessaie.";
   }
 

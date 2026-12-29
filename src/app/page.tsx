@@ -7,6 +7,7 @@ import { HomeDashboard } from "@/components/home-dashboard";
 import { LoginPanel } from "@/components/login-panel";
 import { ProjectsPanel } from "@/components/projects-panel";
 import { ScheduledTasksPanel } from "@/components/scheduled-tasks-panel";
+import { VaultPanel } from "@/components/vault-panel";
 import { PwaInstallBanner } from "@/components/pwa-install-banner";
 import { VisitPing } from "@/components/visit-ping";
 import { SettingsPanel } from "@/components/settings-panel";
@@ -20,6 +21,7 @@ type NavId =
   | "dashboard"
   | "studio"
   | "projects"
+  | "documents"
   | "automations"
   | "funza"
   | "settings"
@@ -32,6 +34,7 @@ function parseHash(): NavId {
   if (raw === "dashboard" || raw === "tableau" || raw === "vue") return "dashboard";
   if (raw === "studio" || raw === "dev") return "studio";
   if (raw === "projects" || raw === "projets") return "projects";
+  if (raw === "documents" || raw === "coffre" || raw === "docs") return "documents";
   if (
     raw === "automations" ||
     raw === "automatisations" ||
@@ -62,6 +65,7 @@ function hashFor(id: NavId) {
   if (id === "dashboard") return "#dashboard";
   if (id === "studio") return "#studio";
   if (id === "projects") return "#projects";
+  if (id === "documents") return "#documents";
   if (id === "automations") return "#automations";
   if (id === "settings") return "#settings";
   if (id === "billing") return "#billing";
@@ -136,6 +140,10 @@ function HomeApp() {
         setNav("projects");
         return;
       }
+      if (id === "documents" || id === "coffre" || id === "docs") {
+        setNav("documents");
+        return;
+      }
       if (
         id === "automations" ||
         id === "automatisations" ||
@@ -195,6 +203,7 @@ function HomeApp() {
 
   const sidebarActive =
     activeNav === "projects" ||
+    activeNav === "documents" ||
     activeNav === "automations" ||
     activeNav === "funza" ||
     activeNav === "settings" ||
@@ -231,69 +240,6 @@ function HomeApp() {
           studioLayout ? "gap-0 pt-12 md:pt-0" : "gap-2 pt-12 md:pt-0"
         }`}
       >
-        {!studioLayout ? (
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 md:hidden">
-          <button
-            type="button"
-            onClick={startNewProject}
-            className="okapi-gold-button rounded-xl px-3 py-2 text-xs font-semibold"
-          >
-            + Nouveau
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("dashboard")}
-            className={`rounded-xl px-3 py-2 text-xs font-semibold ${
-              activeNav === "dashboard"
-                ? "bg-okapi-forest text-white"
-                : "border border-[var(--okapi-stroke)] bg-white/80 text-okapi-ink/70"
-            }`}
-          >
-            Tableau
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("home")}
-            className={`rounded-xl px-3 py-2 text-xs font-semibold ${
-              activeNav === "home"
-                ? "bg-okapi-forest text-white"
-                : "border border-[var(--okapi-stroke)] bg-white/80 text-okapi-ink/70"
-            }`}
-          >
-            Agent
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("studio")}
-            className="rounded-xl border border-[var(--okapi-stroke)] bg-white/80 px-3 py-2 text-xs font-semibold text-okapi-ink/70"
-          >
-            Studio
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("funza")}
-            className={`rounded-xl px-3 py-2 text-xs font-semibold ${
-              activeNav === "funza"
-                ? "bg-okapi-forest text-white"
-                : "border border-[var(--okapi-stroke)] bg-white/80 text-okapi-ink/70"
-            }`}
-          >
-            FUNZA
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("settings")}
-            className={`rounded-xl px-3 py-2 text-xs font-semibold ${
-              activeNav === "settings"
-                ? "bg-okapi-forest text-white"
-                : "border border-[var(--okapi-stroke)] bg-white/80 text-okapi-ink/70"
-            }`}
-          >
-            Paramètres
-          </button>
-        </div>
-        ) : null}
-
         {activeNav === "dashboard" ? (
           <DashboardPanel
             onNavigate={navigate}
@@ -327,6 +273,11 @@ function HomeApp() {
             onBack={() => navigate("home")}
             onOpenProject={handleOpenProject}
             onCreateNew={startNewProject}
+            onNeedLogin={() => navigate("login")}
+          />
+        ) : activeNav === "documents" ? (
+          <VaultPanel
+            onBack={() => navigate("home")}
             onNeedLogin={() => navigate("login")}
           />
         ) : showAgentWorkspace ? (

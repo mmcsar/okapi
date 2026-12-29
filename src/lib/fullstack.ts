@@ -33,6 +33,23 @@ export function wantsFullstack(message: string): boolean {
   return FULLSTACK_RE.test(m) || wantsLargeProject(message);
 }
 
+const COMPANION_STACK_RE =
+  /\b(react|next\.?js|flutter|python|fastapi|flask|fullstack|full[\s-]?stack|schema\.sql|\bsql\b|api\.ts|app\.tsx|package\.json|main\.dart|main\.py|react native)\b/i;
+
+/** React, Next, SQL, Flutter, Python demandés explicitement. */
+export function wantsCompanionStackBrief(message: string): boolean {
+  const m = message.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  return COMPANION_STACK_RE.test(m);
+}
+
+/**
+ * Pour l’instant Studio / Preview livrent app.html.
+ * Les fichiers React/SQL/API ne sortent que si le brief les demande.
+ */
+export function studioHtmlOnlyBrief(message: string): boolean {
+  return !wantsCompanionStackBrief(message);
+}
+
 /** Ambitious / multi-module product — both Flash and Pro can build. */
 export function wantsLargeProject(message: string): boolean {
   const m = message.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -77,7 +94,7 @@ export function resolveGenerateMode(
   const mode = (explicit || "auto").toLowerCase().trim();
   if (mode === "fullstack" || mode === "full") return "fullstack";
   if (mode === "html" || mode === "front" || mode === "frontend") return "html";
-  return wantsFullstack(message) ? "fullstack" : "html";
+  return wantsCompanionStackBrief(message) ? "fullstack" : "html";
 }
 
 const MARKER_ORDER = [

@@ -1,6 +1,5 @@
 import { friendlyLlmError } from "@/lib/llm-errors";
-import { claudeComplete } from "@/lib/anthropic";
-import { missingLlmMessage, pickProviderForEngine } from "@/lib/llm-provider";
+import { missingLlmMessage, studioLlmConfigured } from "@/lib/llm-provider";
 import {
   resolveEngineForPlan,
   resolveLlmAccess,
@@ -10,10 +9,8 @@ import {
   quotaExceededResponse,
   quotaKeyFromRequest,
 } from "@/lib/llm-quota";
-import type { OkapiEngine } from "@/lib/okapi-engine";
-import { openAiComplete } from "@/lib/openai";
-import { openRouterComplete } from "@/lib/openrouter";
 import { assertBodySize } from "@/lib/security";
+import { studioComplete } from "@/lib/studio-llm";
 import {
   formatStudioHistory,
   sanitizeStudioHistory,
@@ -29,7 +26,7 @@ import {
 import { getUserFromAuthHeader } from "@/lib/supabase";
 
 export const runtime = "nodejs";
-export const maxDuration = 45;
+export const maxDuration = 90;
 
 type Body = {
   instruction?: string;
@@ -38,43 +35,6 @@ type Body = {
   sector?: string;
   history?: unknown;
 };
-
-async function complete(opts: {
-  system: string;
-  user: string;
-  engine: OkapiEngine;
-}) {
-  const provider = pickProviderForEngine(opts.engine, {
-    allowDirectGemini: false,
-  });
-  if (!provider) throw new Error(missingLlmMessage());
-
-  if (provider === "claude") {
-    return claudeComplete({
-      system: opts.system,
-      user: opts.user,
-      maxTokens: 900,
-    });
-  }
-  if (provider === "openai") {
-    return openAiComplete({
-      system: opts.system,
-      user: opts.user,
-      maxTokens: 900,
-      engine: opts.engine,
-    });
-  }
-  if (provider === "openrouter") {
-    return openRouterComplete({
-      system: opts.system,
-      user: opts.user,
-      maxTokens: 900,
-      engine: opts.engine,
-      reasoningEffort: opts.engine === "pro" ? "high" : "medium",
-    });
-  }
-  throw new Error(missingLlmMessage());
-}
 
 function buildSystem(agentBlock: string) {
   return `Tu es Okapi Studio (MMC SARL) — chef de produit technique pour la RDC.
@@ -90,7 +50,7 @@ Règles:
    - paiements (Mobile Money, CDF, USSD) si vente — pas WhatsApp sauf demande
    - données à suivre (stock, RDV, clients…)
    - contrainte forte (mobile, hors-ligne léger, multi-villes…)
-3. Annonce clairement qu’ensuite tu livreras une plateforme robuste (Preview HTML + React/Next + SQL + API, états vide/chargement/erreur, parcours métier complet).
+3. Annonce clairement qu’ensuite tu livreras le produit demandé en HTML + CSS + Tailwind (Preview), selon le brief : site, boutique, CRM, école… avec les écrans utiles, états vide/chargement/erreur, parcours métier complet. React, SQL et API seulement si l’utilisateur les demande.
 4. Termine par: invite l’utilisateur à préciser OU à écrire « crée » / « vas-y » quand c’est clair.
 5. Français clair, ton professionnel, concis. Pas de jargon vendeur. Jamais de noms de fournisseurs IA / cloud tiers — dis Okapi / MMC SARL.
 6. Ne promets pas Java/C#/Go/PHP comme projet Studio — stack Okapi uniquement si tu cites la stack.
@@ -100,6 +60,10 @@ Règles:
 export async function POST(request: Request) {
   const tooBig = assertBodySize(request, 200_000);
   if (tooBig) return tooBig;
+
+  if (!studioLlmConfigured()) {
+    return Response.json({ error: missingLlmMessage() }, { status: 500 });
+  }
 
   const access = await resolveLlmAccess(request);
   const quota = await checkAndConsumeQuota(quotaKeyFromRequest(request, access.userId), "chat", {
@@ -137,9 +101,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const reply = await complete({
+    const reply = await studioComplete({
       system: buildSystem(agentBlock),
       engine,
+      maxTokens: 4_000,
+      reasoningEffort: engine === "pro" ? "xhigh" : "high",
       user: `Idée / brief de l’utilisateur:
 -----
 ${instruction}

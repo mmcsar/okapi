@@ -1,5 +1,7 @@
 "use client";
 
+import "../../node_modules/monaco-editor/min/vs/editor/editor.main.css";
+import "@/lib/monaco-loader";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
@@ -141,8 +143,41 @@ type TermLine = {
 type TermTab = "problems" | "output" | "terminal";
 
 function countLines(text: string) {
-  if (!text) return 0;
+  if (!text) return 1;
   return text.split(/\r?\n/).length;
+}
+
+function layoutMonacoToHost(editor: Parameters<OnMount>[0]) {
+  const node = editor.getDomNode();
+  const host =
+    (node?.closest(".okapi-monaco-host") as HTMLElement | null) ??
+    node?.parentElement ??
+    null;
+  if (!host) {
+    editor.layout();
+    return;
+  }
+  const rect = host.getBoundingClientRect();
+  const width = Math.floor(rect.width);
+  const height = Math.floor(rect.height);
+  if (width > 0 && height > 0) editor.layout({ width, height });
+  else editor.layout();
+}
+
+function bindMonacoHostLayout(editor: Parameters<OnMount>[0]) {
+  const layout = () => layoutMonacoToHost(editor);
+  layout();
+  const host = editor.getDomNode()?.closest(".okapi-monaco-host");
+  const observer =
+    typeof ResizeObserver !== "undefined" ? new ResizeObserver(layout) : null;
+  if (host && observer) observer.observe(host);
+  window.addEventListener("resize", layout);
+  const frame = window.requestAnimationFrame(layout);
+  editor.onDidDispose(() => {
+    observer?.disconnect();
+    window.removeEventListener("resize", layout);
+    window.cancelAnimationFrame(frame);
+  });
 }
 
 type DiffLine = { type: "add" | "del" | "ctx"; text: string };
@@ -344,7 +379,9 @@ export function OkapiStudio({
   }
   const [dirtyIds, setDirtyIds] = useState<Set<StudioFileId>>(() => new Set());
   /** Fichiers ouverts à la main (Ctrl+P) même encore vides. */
-  const [pinnedIds, setPinnedIds] = useState<Set<StudioFileId>>(() => new Set());
+  const [pinnedIds, setPinnedIds] = useState<Set<StudioFileId>>(
+    () => new Set([DEFAULT_STUDIO_FILE_ID]),
+  );
   /** Simple = Agent + éditeur + Preview. Pro = IDE complet (explorer, terminal…). */
   const studioMode = useSyncExternalStore(
     subscribeStudioMode,
@@ -522,7 +559,8 @@ export function OkapiStudio({
       if (mode === "simple") {
         setExplorerOpen(false);
         setTerminalOpen(false);
-        setAiOpen(true);
+        // Mobile : l’éditeur prend toute la hauteur ; l’Agent s’ouvre à la demande.
+        setAiOpen(desktop);
         // Lovable : Preview visible dès qu’il y a du HTML
         if (htmlRef.current?.trim()) setPreviewOpen(true);
         else if (!desktop) setPreviewOpen(false);
@@ -538,7 +576,7 @@ export function OkapiStudio({
         setExplorerOpen(false);
         setTerminalOpen(false);
         setPreviewOpen(false);
-        setAiOpen(true);
+        setAiOpen(false);
         setTermHeight(140);
       }
     },
@@ -729,6 +767,7 @@ export function OkapiStudio({
   );
 
   const [monacoProblems, setMonacoProblems] = useState<StudioProblem[]>([]);
+  const [editorCompact, setEditorCompact] = useState(false);
   const monacoRef = useRef<Parameters<OnMount>[1] | null>(null);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
   const activeIdRef = useRef(activeId);
@@ -792,6 +831,7 @@ export function OkapiStudio({
         // Worker updates markers async; light debounce via rAF
         requestAnimationFrame(() => syncMonacoProblems());
       });
+      bindMonacoHostLayout(editor);
       editor.onDidDispose(() => {
         sub.dispose();
         sub2.dispose();
@@ -801,11 +841,40 @@ export function OkapiStudio({
     [syncMonacoProblems],
   );
 
+  const handleMonacoReviewMount = useCallback<OnMount>((editor) => {
+    bindMonacoHostLayout(editor);
+  }, []);
+
   useEffect(() => {
     // Re-read markers when switching files
     const t = window.setTimeout(() => syncMonacoProblems(), 120);
     return () => window.clearTimeout(t);
   }, [activeId, syncMonacoProblems]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1023px)");
+    const apply = () => setEditorCompact(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const frame = window.requestAnimationFrame(() => layoutMonacoToHost(editor));
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    terminalOpen,
+    previewOpen,
+    explorerOpen,
+    aiOpen,
+    termHeight,
+    studioMode,
+    splitDiff,
+    editorCompact,
+    activeId,
+  ]);
 
   const studioProblems = useMemo(() => {
     const heuristic = analyzeStudioProblems({
@@ -949,7 +1018,7 @@ export function OkapiStudio({
       for (const p of pendingList) {
         if (!kept.includes(p.fileId)) kept.push(p.fileId);
       }
-      if (kept.length === 0 && preferred) return [preferred];
+      if (kept.length === 0) return [preferred ?? DEFAULT_STUDIO_FILE_ID];
       return kept;
     });
 
@@ -1057,9 +1126,42 @@ export function OkapiStudio({
     scheduleTerm(650, "✓ Ready · Preview ouverte", "ok");
   }
 
+  /** HTML réellement dans Monaco, même si le parent n’a pas encore reçu le dernier onChange. */
+  function liveStudioHtml() {
+    const editor = editorRef.current;
+    if (
+      activeIdRef.current === DEFAULT_STUDIO_FILE_ID &&
+      editor &&
+      !(pending && pending.fileId === DEFAULT_STUDIO_FILE_ID)
+    ) {
+      return editor.getValue();
+    }
+    return htmlRef.current || "";
+  }
+
+  function syncLiveHtml() {
+    const live = liveStudioHtml();
+    if ((live || "") !== (htmlRef.current || "")) {
+      htmlRef.current = live || null;
+      onChangeFile(DEFAULT_STUDIO_FILE_ID, live);
+    }
+    return live;
+  }
+
+  function revealStudioLine(line?: number) {
+    const editor = editorRef.current;
+    if (!editor || !line) return;
+    const max = editor.getModel()?.getLineCount() ?? line;
+    const target = Math.min(Math.max(1, line), max);
+    editor.revealLineInCenter(target);
+    editor.setPosition({ lineNumber: target, column: 1 });
+    editor.focus();
+  }
+
   /** Preview + diagnostic : ce qui empêche la page de tenir sur téléphone ou de s’afficher. */
   function debugBuild() {
-    const hasHtml = Boolean(htmlRef.current?.trim());
+    const liveHtmlNow = syncLiveHtml();
+    const hasHtml = Boolean(liveHtmlNow.trim());
     bootOkapiDevServer({ force: hasHtml });
     if (!hasHtml) {
       scheduleTerm(
@@ -1071,13 +1173,16 @@ export function OkapiStudio({
       return;
     }
     const problems = analyzeStudioProblems({
-      html: htmlRef.current,
+      html: liveHtmlNow,
       react,
       nextjs,
       sql,
       api,
     });
     const errors = problems.filter((p) => p.severity === "error");
+    const flagged = problems.filter(
+      (p) => p.severity === "error" || p.severity === "warning",
+    );
     scheduleTerm(
       760,
       `debug build · ${problems.length} signalement(s)`,
@@ -1094,7 +1199,7 @@ export function OkapiStudio({
         );
       });
     }
-    openTerminal(errors.length ? "problems" : "terminal");
+    openTerminal(flagged.length ? "problems" : "terminal");
   }
 
   function stopOkapiDevServer() {
@@ -1421,6 +1526,7 @@ export function OkapiStudio({
       `Problems · ${problem.severity} · ${problem.fileId}: ${problem.message}`,
       problem.severity === "error" ? "err" : "info",
     );
+    window.setTimeout(() => revealStudioLine(problem.line), 60);
   }
 
   function closeTab(id: StudioFileId) {
@@ -1435,7 +1541,7 @@ export function OkapiStudio({
           return [fallback];
         }
         setActiveId(DEFAULT_STUDIO_FILE_ID);
-        return [];
+        return [DEFAULT_STUDIO_FILE_ID];
       }
       if (activeId === id) {
         const idx = prev.indexOf(id);
@@ -1617,9 +1723,9 @@ export function OkapiStudio({
           return;
         }
 
-        logTerm(`Coach · grand projet multi-fichiers…`, "cmd");
+        logTerm(`Coach · grand projet HTML…`, "cmd");
         setAiProgress({
-          message: "Okapi planifie une plateforme robuste…",
+          message: "Okapi planifie le projet HTML selon ta demande…",
           step: 1,
           total: 4,
         });
@@ -1628,7 +1734,7 @@ export function OkapiStudio({
           {
             role: "assistant",
             content:
-              "Brief compris — je construis une plateforme robuste. Le code défile ici en direct.",
+              "Brief compris — je construis le produit demandé en HTML. Le code défile ici en direct.",
           },
         ]);
 
@@ -2112,8 +2218,8 @@ export function OkapiStudio({
         toggleStudioPanel("explorer");
         return;
       }
-      // F5 — Debug build (Preview + problèmes)
-      if (e.key === "F5" && !typing) {
+      // F5 — Debug build, y compris quand Monaco a le focus (textarea IME)
+      if (e.key === "F5") {
         e.preventDefault();
         debugBuild();
         return;
@@ -2585,21 +2691,19 @@ export function OkapiStudio({
                 </div>
               ) : null}
 
-              <div className="relative min-h-0 flex-1">
+              <div className="okapi-monaco-host">
                 {!editorValue.trim() && !hasPendingHere ? (
-                  <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6">
-                    <div className="max-w-sm text-center">
-                      <p className="font-[family-name:var(--font-syne)] text-[15px] font-semibold text-[#7d9588]">
-                        {visibleFiles.length === 0
-                          ? "Ton Studio est prêt"
-                          : "Fichier vide"}
-                      </p>
-                      <p className="mt-2 text-[12px] leading-relaxed text-[#5f766a]">
-                        {visibleFiles.length === 0
-                          ? "Écris à droite dans Créer — ou Ctrl+L pour ouvrir l’Agent."
-                          : active.emptyHint}
-                      </p>
-                    </div>
+                  <div className="pointer-events-none absolute left-[72px] top-3 z-10 max-w-[min(100%-88px,22rem)]">
+                    <p className="font-[family-name:var(--font-syne)] text-[13px] font-semibold text-[#7d9588]">
+                      {visibleFiles.length === 0
+                        ? "Ton Studio est prêt"
+                        : "Fichier vide"}
+                    </p>
+                    <p className="mt-1 text-[12px] leading-relaxed text-[#5f766a]">
+                      {visibleFiles.length === 0
+                        ? "Écris le code ici, ou ouvre l’Agent pour générer."
+                        : active.emptyHint}
+                    </p>
                   </div>
                 ) : null}
                 {hasPendingHere && splitDiff && pending ? (
@@ -2616,12 +2720,14 @@ export function OkapiStudio({
                           {countLines(pending.before)} ln · −{pendingStats.removed}
                         </span>
                       </div>
-                      <div className="min-h-0 flex-1 border-l-2 border-red-500/35">
+                      <div className="okapi-monaco-host border-l-2 border-red-500/35">
                         <MonacoEditor
                           height="100%"
+                          width="100%"
                           language={active.language}
                           theme={OKAPI_MONACO_THEME}
                           beforeMount={handleMonacoBeforeMount}
+                          onMount={handleMonacoReviewMount}
                           value={pending.before}
                           options={monacoReviewOptions(true)}
                         />
@@ -2642,12 +2748,14 @@ export function OkapiStudio({
                           {countLines(pending.after)} ln · +{pendingStats.added}
                         </span>
                       </div>
-                      <div className="min-h-0 flex-1 border-l-2 border-[#3d8f68]/50">
+                      <div className="okapi-monaco-host border-l-2 border-[#3d8f68]/50">
                         <MonacoEditor
                           height="100%"
+                          width="100%"
                           language={active.language}
                           theme={OKAPI_MONACO_THEME}
                           beforeMount={handleMonacoBeforeMount}
+                          onMount={handleMonacoReviewMount}
                           value={pending.after}
                           options={monacoReviewOptions(true)}
                         />
@@ -2655,21 +2763,24 @@ export function OkapiStudio({
                     </div>
                   </div>
                 ) : (
-                  <MonacoEditor
-                    height="100%"
-                    path={studioFilePath(active.id)}
-                    language={active.language}
-                    theme={OKAPI_MONACO_THEME}
-                    value={editorValue}
-                    beforeMount={handleMonacoBeforeMount}
-                    onMount={handleMonacoMount}
-                    onChange={(v) => {
-                      if (pending?.fileId === active.id) return;
-                      onChangeFile(active.id, v ?? "");
-                      markDirty(active.id);
-                    }}
-                    options={monacoEditorOptions(hasPendingHere)}
-                  />
+                  <div className="absolute inset-0">
+                    <MonacoEditor
+                      height="100%"
+                      width="100%"
+                      path={studioFilePath(active.id)}
+                      language={active.language}
+                      theme={OKAPI_MONACO_THEME}
+                      value={editorValue}
+                      beforeMount={handleMonacoBeforeMount}
+                      onMount={handleMonacoMount}
+                      onChange={(v) => {
+                        if (pending?.fileId === active.id) return;
+                        onChangeFile(active.id, v ?? "");
+                        markDirty(active.id);
+                      }}
+                      options={monacoEditorOptions(hasPendingHere, editorCompact)}
+                    />
+                  </div>
                 )}
               </div>
             </div>
@@ -3361,7 +3472,7 @@ export function OkapiStudio({
                   pendingList.length
                     ? "Valide le diff à gauche, ou nouvelle demande…"
                     : aiLane === "creer"
-                      ? "Ex. Boutique : catalogue, panier, WhatsApp, Mobile Money CDF…"
+                      ? "Ex. Boutique HTML + CSS + Tailwind : catalogue, panier, CDF…"
                       : "Ex. Explique ce fichier · corrige le formulaire · ajoute un bouton…"
                 }
                 className="w-full resize-none rounded-xl border border-white/10 bg-[#06100c] px-3.5 py-3 text-[13px] leading-relaxed text-[#eef6f1] outline-none placeholder:text-[#5f766a] focus:border-[#e8892a]/55 focus:ring-1 focus:ring-[#e8892a]/25 disabled:opacity-50"
@@ -3710,7 +3821,7 @@ export function OkapiStudio({
             <ul className="space-y-2 px-4 py-4 text-[12px] text-[#b7c9bf]">
               {(
                 [
-                  ["F5", "Run — Preview HTML"],
+                  ["F5", "Debug build — Preview + problèmes"],
                   ["Ctrl+L", "Focus Agent"],
                   ["Ctrl+P", "Quick Open fichier"],
                   ["Ctrl+Shift+P", "Palette commandes"],

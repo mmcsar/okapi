@@ -1,8 +1,12 @@
 /** Shared Studio AI context: workspace snapshots + chat history + project quality. */
 
 import {
+  htmlHasCustomCss,
+  htmlHasTailwindCdn,
+  htmlHasTailwindClasses,
   htmlNeedsResponsiveFix,
-  wantsFrontendBrief,
+  wantsHtmlTechOnlyBrief,
+  wantsWebsiteBrief,
 } from "@/lib/generate-quality";
 import {
   STUDIO_FILE_IDS,
@@ -129,13 +133,19 @@ export function sanitizeStudioWorkspace(
 
 export function assessStudioProjectFiles(
   files: { fileId: StudioFileId; content: string }[],
-  opts?: { large?: boolean; website?: boolean; frontend?: boolean },
+  opts?: {
+    large?: boolean;
+    website?: boolean;
+    frontend?: boolean;
+    htmlOnly?: boolean;
+  },
 ): StudioQualityIssue[] {
   const issues: StudioQualityIssue[] = [];
   const byId = new Map(files.map((f) => [f.fileId, f.content]));
   const large = Boolean(opts?.large);
   const frontend = Boolean(opts?.frontend);
-  const required = frontend
+  const htmlOnly = Boolean(opts?.htmlOnly) || frontend;
+  const required = htmlOnly
     ? (["app.html"] as StudioFileId[])
     : MANDATORY;
 
@@ -215,17 +225,14 @@ export function assessStudioProjectFiles(
           html,
         );
       const hasNav = /<nav\b/i.test(html);
-      if (
-        frontend &&
-        !/cdn\.tailwindcss\.com/i.test(html)
-      ) {
+      if (!htmlHasTailwindCdn(html) || !htmlHasTailwindClasses(html)) {
         issues.push({
           code: "html_missing_tailwind",
           detail:
             "app.html must load Tailwind from https://cdn.tailwindcss.com and use its classes.",
         });
       }
-      if (frontend && !/<style\b/i.test(html)) {
+      if (!htmlHasCustomCss(html)) {
         issues.push({
           code: "html_missing_css",
           detail: "app.html needs a <style> block with custom CSS, plus Tailwind classes.",
@@ -294,7 +301,7 @@ export function assessStudioProjectFiles(
   }
 
   const sql = byId.get("schema.sql")?.trim() || "";
-  if (sql) {
+  if (!htmlOnly && sql) {
     if (sql.length < (large ? 120 : 60)) {
       issues.push({
         code: "sql_too_short",
@@ -310,7 +317,7 @@ export function assessStudioProjectFiles(
   }
 
   const api = byId.get("api.ts")?.trim() || "";
-  if (api && api.length < (large ? 200 : 80)) {
+  if (!htmlOnly && api && api.length < (large ? 200 : 80)) {
     issues.push({
       code: "api_too_short",
       detail: "api.ts stubs are too thin for a robust backend scaffold.",
@@ -318,7 +325,7 @@ export function assessStudioProjectFiles(
   }
 
   const react = byId.get("App.tsx")?.trim() || "";
-  if (react) {
+  if (!htmlOnly && react) {
     if (react.length < (large ? 250 : 100)) {
       issues.push({
         code: "react_too_short",
@@ -334,7 +341,7 @@ export function assessStudioProjectFiles(
   }
 
   const pkg = byId.get("package.json")?.trim() || "";
-  if (pkg) {
+  if (!htmlOnly && pkg) {
     try {
       const parsed = JSON.parse(pkg) as {
         name?: string;
@@ -361,7 +368,7 @@ export function assessStudioProjectFiles(
 
   const hasFlutter = Boolean(byId.get("main.dart")?.trim());
   const hasPubspec = Boolean(byId.get("pubspec.yaml")?.trim());
-  if (hasFlutter && !hasPubspec) {
+  if (!htmlOnly && hasFlutter && !hasPubspec) {
     issues.push({
       code: "missing_pubspec_yaml",
       detail: "Flutter main.dart requires pubspec.yaml for a real project.",
@@ -370,7 +377,7 @@ export function assessStudioProjectFiles(
 
   const hasPython = Boolean(byId.get("main.py")?.trim());
   const hasReqs = Boolean(byId.get("requirements.txt")?.trim());
-  if (hasPython && !hasReqs) {
+  if (!htmlOnly && hasPython && !hasReqs) {
     issues.push({
       code: "missing_requirements_txt",
       detail: "Python main.py requires requirements.txt for a real project.",
@@ -431,9 +438,12 @@ export function buildStudioProjectRepairPrompt(opts: {
   issues: StudioQualityIssue[];
   previousRaw: string;
   titleHint?: string;
+  htmlOnly?: boolean;
 }) {
   const list = opts.issues.map((i) => `- [${i.code}] ${i.detail}`).join("\n");
-  const frontend = wantsFrontendBrief(opts.instruction);
+  const frontend = wantsHtmlTechOnlyBrief(opts.instruction);
+  const website = !frontend && wantsWebsiteBrief(opts.instruction);
+  const htmlOnly = opts.htmlOnly ?? true;
   return `REPAIR MODE — fix the previous Okapi Studio JSON project. Do not invent a different product.
 
 Original brief:
@@ -444,15 +454,15 @@ ${list}
 
 Rules:
 1. Return ONLY valid JSON with title, note, files (same schema as before).
-2. ${frontend ? "The only required file is app.html. Do not add React, SQL, or api.ts." : "Include ALL mandatory files: app.html, App.tsx, app/page.tsx, package.json, schema.sql, api.ts, README.md."}
+2. ${htmlOnly || frontend ? "The only required file is app.html. Do not add React, SQL, or api.ts." : "Include ALL mandatory files: app.html, App.tsx, app/page.tsx, package.json, schema.sql, api.ts, README.md."}
 3. If main.dart exists, also include pubspec.yaml. If main.py exists, also include requirements.txt.
 4. Fix truncation / missing sections. Prefer completing previous content over rewriting from scratch.
-5. app.html must be a full document ending with </html>. Keep the product from the original brief. Do not rename screens into a generic home/list/form app. It must be responsive: viewport meta, sm: and md: breakpoints, one column on a phone.
-   - ${frontend ? "HTML/CSS/Tailwind/JS brief: Tailwind CDN, a <style> block, and one closed <script> with querySelector and addEventListener. Do not add window.Okapi." : "Website brief: hero + h1 + at least 2 sections + image + CTA. Keep other files short. Do not turn it into a dashboard."}
-   - ${frontend ? "Finish </html>. A working button matters more than extra files." : "App brief: working navigation for the screens the brief asked for, sample rows visible, empty/loading/error states, window.Okapi for data."}
-6. ${frontend ? "Do not invent package.json, schema.sql, or App.tsx." : "package.json must be valid JSON with scripts."}
+5. app.html must be a full document ending with </html>. Keep the product from the original brief. Do not rename screens into a generic home/list/form app. It must include Tailwind CDN, Tailwind classes, and a <style> block with custom CSS. It must be responsive: viewport meta, sm: and md: breakpoints, one column on a phone.
+   - ${frontend ? "HTML/CSS/Tailwind/JS brief: Tailwind CDN, a <style> block, and one closed <script> with querySelector and addEventListener. Do not add window.Okapi." : website ? "Website brief: hero + h1 + at least 2 sections + image + CTA. Do not turn a vitrine into a dashboard." : "App brief: keep the product named in the brief (boutique, CRM, école…). Do not collapse it into a one-page site."}
+   - ${frontend ? "Finish </html>. A working button matters more than extra files." : website ? "Finish the scrolling page with </html>." : "App brief: working navigation for the screens the brief asked for, sample rows visible, empty/loading/error states, window.Okapi for data."}
+6. ${htmlOnly || frontend ? "Do not invent package.json, schema.sql, or App.tsx." : "package.json must be valid JSON with scripts."}
 7. ${frontend ? "JavaScript stays in the page. No localStorage unless the brief asks to save data." : "Prefer window.Okapi.list/create over localStorage for interactive lists/forms."}
-8. ${frontend ? "Do not add SQL." : "schema.sql needs real CREATE TABLE(s). api.ts and App.tsx must be substantial, not stubs."}
+8. ${htmlOnly || frontend ? "Do not add SQL." : "schema.sql needs real CREATE TABLE(s). api.ts and App.tsx must be substantial, not stubs."}
 ${opts.titleHint ? `Suggested title: ${opts.titleHint}` : ""}
 
 Previous incomplete JSON / output:

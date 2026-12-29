@@ -124,7 +124,7 @@ function funzaLlmRoute(): FunzaLlmRoute | null {
 
 function isReasoningModel(model: string) {
   if (/haiku|flash|mini|lite|fast/i.test(model)) return false;
-  return /claude-opus|claude-sonnet-5|anthropic\/claude|^grok-4/i.test(model);
+  return /claude-opus|claude-sonnet-5|anthropic\/claude|^grok-4|nemotron|glm-5/i.test(model);
 }
 
 /** Tours qui méritent le modèle lourd. Le reste part sur le modèle rapide. */
@@ -168,10 +168,11 @@ function funzaReasoningEffort(request: AiRequest) {
 /** Même secours qu’Okapi Agent quand Opus n’a plus de crédit. */
 const OPENROUTER_FREE_FALLBACKS = [
   process.env.OPENROUTER_MODEL_FREE?.trim(),
-  "nvidia/nemotron-3.5-lightning:free",
-  "openrouter/free",
+  "nvidia/nemotron-3.5-super-vl:free",
   "google/gemma-4-31b-it:free",
+  "z-ai/glm-5.3:free",
   "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "openrouter/free",
 ].filter((model, index, list): model is string => Boolean(model) && list.indexOf(model) === index);
 
 let paidBlockedUntil = 0;
@@ -373,10 +374,11 @@ async function callAnthropic(
       ]
     : request.message;
   try {
+    const effort = funzaReasoningEffort(request);
     const res = await anthropic.messages.create(
       {
         model,
-        max_tokens: maxTokens,
+        max_tokens: Math.max(maxTokens, 12_000),
         system: buildSystemPrompt(
           request.module,
           request.profile,
@@ -387,6 +389,10 @@ async function callAnthropic(
           request.dialoguePhase,
         ),
         messages: [...history, { role: "user", content: userContent }],
+        thinking: { type: "adaptive", display: "omitted" },
+        output_config: {
+          effort: effort === "xhigh" ? "xhigh" : effort === "medium" ? "medium" : "high",
+        },
       },
       { signal },
     );

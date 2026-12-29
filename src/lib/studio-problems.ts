@@ -1,5 +1,10 @@
 /** Lightweight static diagnostics for Okapi Studio Problems panel. */
 
+import {
+  htmlHasCustomCss,
+  htmlHasTailwindCdn,
+  htmlHasTailwindClasses,
+} from "@/lib/generate-quality";
 import type { StudioFileId } from "@/lib/studio-files";
 
 export type StudioProblemSeverity = "error" | "warning" | "info";
@@ -111,6 +116,25 @@ function analyzeHtml(html: string): StudioProblem[] {
       severity: "warning",
       fileId: "app.html",
       message: "Pas de classes sm: / md: — la page ne change pas entre téléphone et grand écran.",
+    });
+  }
+
+  if (!htmlHasTailwindCdn(trimmed) || !htmlHasTailwindClasses(trimmed)) {
+    out.push({
+      id: "html-tailwind",
+      severity: "warning",
+      fileId: "app.html",
+      message:
+        "Pas de Tailwind — charge https://cdn.tailwindcss.com et utilise ses classes (flex, padding, couleurs).",
+    });
+  }
+
+  if (!htmlHasCustomCss(trimmed)) {
+    out.push({
+      id: "html-css",
+      severity: "warning",
+      fileId: "app.html",
+      message: "Pas de CSS custom — ajoute un bloc <style> avec une vraie règle (police, hover, couleur).",
     });
   }
 

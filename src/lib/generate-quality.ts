@@ -91,6 +91,46 @@ export function wantsFrontendBrief(text: string): boolean {
   return hits >= 2 || (hasHtml && (hasTw || hasCss || hasJs));
 }
 
+/** Boutique, CRM, école, stock… — une app, même si le brief dit « html ». */
+export function wantsMetierProductBrief(text: string): boolean {
+  const m = stripAccents(text);
+  return /\b(app|application|dashboard|crm|erp|gestion|panier|stock|caisse|saas|plateforme|boutique|restaurant|maquis|pharmacie|ecole|clinique|flotte|hopital|marketplace|pos)\b/.test(
+    m,
+  );
+}
+
+/**
+ * Page HTML + CSS + Tailwind + JS seulement.
+ * « Crée une boutique en html » reste une boutique, pas une page technique.
+ */
+export function wantsHtmlTechOnlyBrief(text: string): boolean {
+  return (
+    wantsFrontendBrief(text) &&
+    !wantsWebsiteBrief(text) &&
+    !wantsMetierProductBrief(text)
+  );
+}
+
+/** Chaque app.html : Tailwind CDN + CSS custom. */
+export const OKAPI_HTML_CSS_TAILWIND = `HTML + CSS + TAILWIND (every app.html):
+- <head> loads <script src="https://cdn.tailwindcss.com"></script>.
+- <head> also has a <style> block with real custom CSS (font, hover, brand color, or a layout rule). An empty <style> is not enough.
+- The page is laid out with Tailwind classes (flex or grid, padding, type scale, colors, sm: and md:). Not raw unstyled HTML.`;
+
+export function htmlHasTailwindCdn(html: string) {
+  return /cdn\.tailwindcss\.com/i.test(html);
+}
+
+export function htmlHasCustomCss(html: string) {
+  return /<style\b[^>]*>[\s\S]{12,}<\/style>/i.test(html);
+}
+
+export function htmlHasTailwindClasses(html: string) {
+  return /\bclass\s*=\s*["'][^"']*\b(?:flex|grid|hidden|block|bg-|text-|p-|px-|py-|m-|mx-|rounded|min-h-|max-w-|gap-|items-|justify-|border|shadow|font-|w-|h-|sm:|md:)/i.test(
+    html,
+  );
+}
+
 /** Une seule page : HTML, CSS, Tailwind CDN, JavaScript. */
 export const OKAPI_FRONTEND_CONTRACT = `FRONTEND (the product is app.html only — HTML + CSS + Tailwind + JavaScript):
 - One complete document: <!DOCTYPE html> … </html>. Do not stop inside a tag or a script.
@@ -108,9 +148,9 @@ export const OKAPI_FRONTEND_CONTRACT = `FRONTEND (the product is app.html only �
 export const OKAPI_WEBSITE_CONTRACT = `WEBSITE (app.html is the product — spend the tokens here):
 - One scrolling page, not a dashboard and not a multi-screen admin.
 - Required in app.html: <header> with the brand, one <h1> hero, one sentence, one CTA (https://wa.me/243… or tel:+243…), one large image https://picsum.photos/seed/UNIQUE_ENGLISH/1400/900, then at least two <section> (offre, preuve or galerie, contact), then <footer> with a real city (Kinshasa, Lubumbashi…).
-- Tailwind CDN in <head>. One Google font that is not Inter, Roboto, or Arial (Fraunces, Newsreader, or Outfit).
+- Tailwind CDN in <head>, Tailwind classes on the page, and a <style> block with custom CSS. One Google font that is not Inter, Roboto, or Arial (Fraunces, Newsreader, or Outfit).
 - Copy is specific and credible (Congolese names, a quartier, CDF if a price is shown). Zero lorem ipsum, zero « Votre titre », zero purple gradient card as the whole page.
-- Companion files (App.tsx, app/page.tsx, schema.sql, api.ts, package.json, README.md) stay SHORT — under 40 lines each — so app.html can finish. A contact form may call window.Okapi.create('leads'). Do not invent a catalog CRUD.
+- If companion files exist, keep them SHORT so app.html can finish. A contact form may call window.Okapi.create('leads'). Do not invent a catalog CRUD.
 - Responsive: viewport meta width=device-width. One column on a phone, sm:grid-cols-2 (or md:) on a larger screen. Header links stack or hide in a menu until md:flex. Hero title text-3xl sm:text-5xl. No horizontal scroll.`;
 
 /** Ce que Preview doit montrer pour une app — navigation qui change vraiment d’écran. */
@@ -129,9 +169,9 @@ export const OKAPI_APP_CONTRACT = `APP (app.html must work in Preview without re
   });
 - If the brief has a list, that screen shows 2 real sample rows immediately (names, prices in CDF when it is a sale), then refreshes from window.Okapi.list. Empty, loading, and error text are real elements, not comments.
 - If the brief has a form, it checks required fields, then Okapi.create, then returns to the list. try/catch shows the error element. list rows are flat { id, name, ... } — never row.data.
-- Include the screens the brief asked for. Do not add a different product to reach 3 screens. Tailwind CDN. No single centered card, no lorem, no purple-on-white mock.
+- Include the screens the brief asked for. Do not add a different product to reach 3 screens. Tailwind CDN, Tailwind classes, and a <style> block with custom CSS. No single centered card, no lorem, no purple-on-white mock.
 - Responsive: viewport meta width=device-width. Nav and screens fit a 360px phone (stacked, w-full buttons). From sm: or md:, nav is a row and lists use 2 columns. No fixed width over 360px.
-- If the JSON must be shorter, shorten README and api.ts. Never cut app.html before </html>.`;
+- Never cut app.html before </html>.`;
 
 /** Page sans viewport ou sans breakpoint : illisible sur téléphone. */
 export function htmlNeedsResponsiveFix(html: string) {
@@ -214,7 +254,7 @@ export function assessGenerateQuality(
     return issues;
   }
 
-  const frontend = wantsFrontendBrief(opts.brief || "");
+  const frontend = wantsHtmlTechOnlyBrief(opts.brief || "");
   const debug = Boolean(opts.debug);
 
   if (html.length < (frontend || debug ? 900 : 1800)) {
@@ -271,16 +311,17 @@ export function assessGenerateQuality(
     });
   }
 
-  if (frontend && !/cdn\.tailwindcss\.com/i.test(html)) {
+  if (!htmlHasTailwindCdn(html) || !htmlHasTailwindClasses(html)) {
     issues.push({
       code: "html_missing_tailwind",
-      detail: "Load Tailwind from https://cdn.tailwindcss.com and use its classes.",
+      detail:
+        "Load Tailwind from https://cdn.tailwindcss.com and lay out the page with Tailwind classes.",
     });
   }
-  if (frontend && !/<style\b/i.test(html)) {
+  if (!htmlHasCustomCss(html)) {
     issues.push({
       code: "html_missing_css",
-      detail: "Add a <style> block with custom CSS next to the Tailwind classes.",
+      detail: "Add a <style> block with real custom CSS next to the Tailwind classes.",
     });
   }
   if (
@@ -493,8 +534,8 @@ Rules for this repair:
 2. Keep the same product as the request. Do not swap it for another métier or a generic template.
 3. Prefer completing / closing truncated content over rewriting everything.
 4. Always finish completely — never cut off mid-tag.
-5. ${wantsFrontendBrief(opts.message) ? "Keep https://cdn.tailwindcss.com, a <style> block, and one closed <script> with querySelector and addEventListener. Do not add window.Okapi." : "If localStorage was used for lists/forms: replace with window.Okapi.list/create/update/remove. list returns flat rows [{id,...fields}] — never row.data. Empty list → empty state + optional seed create."}
-6. Make the product more robust: multi-screen nav if missing, empty/loading/error UI, real SQL CREATE TABLE, non-empty React/API stubs.
+5. Keep https://cdn.tailwindcss.com, Tailwind classes, and a <style> block with real custom CSS. ${wantsHtmlTechOnlyBrief(opts.message) ? "Keep one closed <script> with querySelector and addEventListener. Do not add window.Okapi." : "If localStorage was used for lists/forms: replace with window.Okapi.list/create/update/remove. list returns flat rows [{id,...fields}] — never row.data. Empty list → empty state + optional seed create."}
+6. ${opts.mode === "fullstack" ? "Make the product more robust: multi-screen nav if missing, empty/loading/error UI, real SQL CREATE TABLE, non-empty React/API stubs." : "Keep the same product as the brief. A website stays a scrolling page. An app keeps the screens the brief asked for, with nav, sample rows, and empty/loading/error UI. Return ONLY the HTML document."}
 7. ${formatHint}
 
 Previous (incomplete) output to repair:

@@ -2,13 +2,13 @@
 
 /** Stacks Studio can ship as full projects (Preview / ZIP). */
 export const OKAPI_STUDIO_STACK =
-  "HTML · React · Next · Flutter · Python · SQL";
+  "HTML (React · Next · Flutter · Python · SQL si demandé)";
 
 /**
  * Honesty line for Agent / Studio when the user asks Java, C#, Go, PHP, etc.
  * Explain + short excerpt OK — never promise a full Studio project or Preview.
  */
-export const OKAPI_STUDIO_STACK_HONESTY = `Okapi livre des projets Studio en ${OKAPI_STUDIO_STACK}. Pour Java, C#, Go, PHP, Ruby, Rust, Kotlin (hors Flutter), Swift, etc. : expliquer ou donner un extrait court — pas un projet Studio complet ni une Preview. Proposer plutôt un équivalent HTML/React/Next/Flutter/Python si l’utilisateur veut une app dans Okapi.`;
+export const OKAPI_STUDIO_STACK_HONESTY = `Okapi livre pour l’instant le projet en HTML (app.html) selon la demande : site, boutique, CRM, école, etc. React, Next, Flutter, Python et SQL seulement si le brief les demande. Pour Java, C#, Go, PHP, Ruby, Rust, Kotlin (hors Flutter), Swift, etc. : expliquer ou donner un extrait court — pas un projet Studio complet ni une Preview. Proposer plutôt un équivalent HTML si l’utilisateur veut une app dans Okapi.`;
 
 export type StudioFileId =
   | "app.html"

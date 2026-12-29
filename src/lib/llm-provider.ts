@@ -1,9 +1,10 @@
+import { grokConfigured } from "@/lib/grok";
 import { friendlyConfigError } from "@/lib/llm-errors";
 import type { OkapiEngine } from "@/lib/okapi-engine";
 import { openAiConfigured } from "@/lib/openai";
 import { openRouterConfigured } from "@/lib/openrouter";
 
-export type LlmProvider = "openai" | "openrouter" | "gemini" | "claude";
+export type LlmProvider = "openai" | "openrouter" | "gemini" | "claude" | "grok";
 
 /** Pick LLM. Never auto-fall back to Gemini (often blocked in DRC). */
 export function pickLlmProvider(): LlmProvider | null {
@@ -67,6 +68,20 @@ export function pickProviderForEngine(
     return pickWithClaude();
   }
   return pickWithClaude();
+}
+
+/**
+ * Studio : Opus dès que la clé Anthropic est posée, comme Accueil.
+ * Grok seulement si Opus n’est pas disponible.
+ */
+export function pickStudioProvider(engine: OkapiEngine): LlmProvider | null {
+  if (process.env.ANTHROPIC_API_KEY?.trim()) return "claude";
+  if (grokConfigured()) return "grok";
+  return pickProviderForEngine(engine, { allowDirectGemini: false });
+}
+
+export function studioLlmConfigured() {
+  return Boolean(pickStudioProvider("flash"));
 }
 
 /** User-facing — never expose env var names or providers. */

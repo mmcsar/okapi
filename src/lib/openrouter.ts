@@ -19,13 +19,16 @@ export type OkapiReasoningEffort = "low" | "medium" | "high" | "xhigh";
 
 /**
  * Secours chat quand Opus n’a plus de crédit.
- * MiniMax :free retiré (oct 2026). Chaîne testée — éviter Nemotron (réponses vides).
+ * Chaîne déc. 2026 : modèles encore servis, raisonnement d’abord.
+ * Éviter les petits modèles (1–3B) : réponses trop faibles ou coupées.
  */
 const FREE_CHAT_FALLBACKS = [
   process.env.OPENROUTER_MODEL_FREE?.trim(),
-  "liquid/lfm-2.5-2.6b:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "google/gemma-4-31b-it:free",
+  "z-ai/glm-5.3:free",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
   "google/gemma-4-26b-a4b-it:free",
-  "dots-studio/dots-3-note-preview:free",
   "openrouter/free",
 ].filter((m, i, arr): m is string => Boolean(m) && arr.indexOf(m) === i);
 
@@ -44,7 +47,14 @@ const FREE_VISION_FALLBACK =
   "openrouter/free";
 
 function isReasoningModel(model: string) {
-  return /claude-opus|claude-sonnet-5|anthropic\/claude/i.test(model);
+  return /claude-opus|claude-sonnet-5|anthropic\/claude|nemotron|glm-5|intellect-4/i.test(
+    model,
+  );
+}
+
+/** Les modèles :free saturent vite ; 2 048 tokens coupent le raisonnement + la réponse. */
+function freeMaxTokens(requested: number) {
+  return Math.min(Math.max(requested, 4_096), 8_192);
 }
 
 function isFreeModel(model: string) {
@@ -199,9 +209,9 @@ async function openRouterFetch(opts: {
   if (opts.reasoningOff) {
     body.reasoning = { enabled: false };
   } else if (reasoning) {
-    // Sans effort, Opus réfléchit longtemps avant le premier mot.
+    // Sans effort explicite : high. low coupait le raisonnement des questions ordinaires.
     body.reasoning = {
-      effort: opts.reasoningEffort ?? "low",
+      effort: opts.reasoningEffort ?? "high",
       exclude: true,
     };
   } else if (typeof opts.temperature === "number") {
@@ -233,9 +243,31 @@ function textFromContent(value: unknown): string {
     .join("");
 }
 
+function reasoningText(choice: {
+  delta?: { reasoning?: unknown; reasoning_details?: unknown };
+  message?: { reasoning?: unknown; reasoning_details?: unknown };
+} | undefined): string {
+  if (!choice) return "";
+  const details = choice.delta?.reasoning_details ?? choice.message?.reasoning_details;
+  const fromDetails = Array.isArray(details)
+    ? details
+        .map((item) =>
+          item && typeof item === "object" && "text" in item
+            ? String((item as { text?: unknown }).text ?? "")
+            : "",
+        )
+        .join("")
+    : "";
+  return (
+    textFromContent(choice.delta?.reasoning) ||
+    textFromContent(choice.message?.reasoning) ||
+    fromDetails
+  );
+}
+
 function choiceText(choice: {
-  delta?: { content?: unknown; text?: unknown };
-  message?: { content?: unknown };
+  delta?: { content?: unknown; text?: unknown; reasoning?: unknown; reasoning_details?: unknown };
+  message?: { content?: unknown; reasoning?: unknown; reasoning_details?: unknown };
   text?: unknown;
 } | undefined): string {
   if (!choice) return "";
@@ -245,6 +277,15 @@ function choiceText(choice: {
     textFromContent(choice.message?.content) ||
     textFromContent(choice.text)
   );
+}
+
+/** Réponse visible ; si le modèle n’a renvoyé que le raisonnement, on le prend en dernier recours. */
+function choiceAnswer(choice: {
+  delta?: { content?: unknown; text?: unknown; reasoning?: unknown; reasoning_details?: unknown };
+  message?: { content?: unknown; reasoning?: unknown; reasoning_details?: unknown };
+  text?: unknown;
+} | undefined): string {
+  return choiceText(choice) || reasoningText(choice);
 }
 
 /** Read OpenRouter SSE body → full text, optional per-delta callback. */
@@ -335,7 +376,7 @@ export async function openRouterComplete(opts: {
   // Opus : thinking + réponse partagent max_tokens → marge haute (Studio JSON).
   const rawMax = opts.maxTokens ?? 8192;
   const maxTokens = isFreeModel(primary)
-    ? Math.min(rawMax, 6000)
+    ? freeMaxTokens(rawMax)
     : isReasoningModel(primary)
       ? Math.min(Math.max(rawMax, 16_000), 48_000)
       : rawMax;
@@ -406,7 +447,7 @@ export async function openRouterComplete(opts: {
             : `Erreur IA Okapi (${res.status})`),
       );
     }
-    return data?.choices?.[0]?.message?.content?.trim() || "";
+    return choiceAnswer(data?.choices?.[0]).trim();
   }
 
   let text = await once(primary, wantStream);
@@ -464,7 +505,7 @@ export async function streamOpenRouterChat(opts: {
         model,
         messages,
         maxTokens: isFreeModel(model)
-          ? Math.min(maxTokens, 2_048)
+          ? freeMaxTokens(maxTokens)
           : maxTokens,
         stream,
         temperature,
@@ -583,7 +624,7 @@ export async function streamOpenRouterChat(opts: {
               model,
               messages,
               maxTokens: isFreeModel(model)
-                ? 2_048
+                ? freeMaxTokens(maxTokens)
                 : Math.max(maxTokens, 4_096),
               stream: false,
               temperature,
@@ -597,7 +638,7 @@ export async function streamOpenRouterChat(opts: {
               choices?: { message?: { content?: unknown } }[];
             } | null;
             const recovered = stripModelSafetyFooter(
-              choiceText(data?.choices?.[0]),
+              choiceAnswer(data?.choices?.[0]),
             );
             if (recovered) {
               controller.enqueue(encoder.encode(recovered));

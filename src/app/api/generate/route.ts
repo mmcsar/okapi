@@ -34,11 +34,15 @@ import {
   buildGenerateRepairPrompt,
   maxGenerateRepairAttempts,
   maxRepairAttemptsForIssues,
+  OKAPI_APP_CONTRACT,
+  OKAPI_HTML_CSS_TAILWIND,
   OKAPI_PRODUCT_DESIGN,
   OKAPI_VITRINE_DESIGN,
+  OKAPI_WEBSITE_CONTRACT,
   shouldRepairGenerate,
-  wantsFrontendBrief,
+  wantsHtmlTechOnlyBrief,
   wantsVitrineBrief,
+  wantsWebsiteBrief,
   OKAPI_FRONTEND_CONTRACT,
 } from "@/lib/generate-quality";
 import { ensureReadmeArtifact } from "@/lib/project-artifacts";
@@ -68,31 +72,38 @@ function buildSystemHtml(
   engine: OkapiEngine = "flash",
   large = false,
   agentBlock = "",
+  brief = "",
 ) {
-  const scale =
-    large || engine === "pro"
-      ? `SCALE: Build a substantial product UI (multi-section / multi-view in one HTML file).
-- Include navigation between views (tabs or hash/simple JS router).
+  const website = wantsWebsiteBrief(brief);
+  const frontend = wantsHtmlTechOnlyBrief(brief);
+  const scale = frontend
+    ? `SCALE: One finished HTML page with Tailwind, CSS, and JavaScript. Follow the brief. Do not turn it into another product.`
+    : website
+      ? `SCALE: One finished scrolling website (hero, sections, contact). Do not turn it into a dashboard or a multi-screen admin.`
+      : large || engine === "pro"
+        ? `SCALE: Build the product the brief asked (multi-section / multi-view in one HTML file).
+- Include navigation between the screens named in the brief.
 - Cover the main user flows asked (list, detail, forms, empty states).
+- A boutique, CRM, école, or dashboard stays that app. Do not collapse it into a one-page vitrine.
 - Still ONE HTML file. Prefer depth over decorative fluff.`
-      : `SCALE: One finished single-file product. Include every screen asked, with real sample content. Do not stop at a hero.`;
+        : `SCALE: One finished single-file product that matches the brief. Include every screen asked, with real sample content. Do not stop at a hero. Do not replace a boutique or CRM with a marketing page.`;
 
   return `You are Okapi Super (MMC SARL AI platform) HTML engine — engine=${engine}. Reason through the product, then generate finished UI.
-Generate ONE complete web app as a single HTML file ONLY when asked.
+Generate ONE complete HTML document that matches the user brief.
 ${agentBlock}
 Rules:
 1. ONLY the HTML document (start with <!DOCTYPE html> and ALWAYS end with </html>). No markdown.
 2. Do only what was requested — no useless bonus sections. Prefer a complete short page over a truncated long one. Never stop mid-tag or mid-script — close </script></body></html>.
 3. Responsive, phone and desktop. Viewport meta width=device-width. Base layout for 360px, then sm: and md:. RDC context (WhatsApp / Mobile Money) when asked or clearly useful.
-4. Tailwind CDN: https://cdn.tailwindcss.com, plus a <style> block for custom CSS, plus one <script> (no src) with querySelector and addEventListener. Close </style> and </script>.
+4. ${OKAPI_HTML_CSS_TAILWIND} Also include one <script> (no src) with querySelector and addEventListener. Close </style> and </script>.
 5. Header with project name. Clean design, not generic purple.
 6. ${OKAPI_PRODUCT_DESIGN}
 6b. Vitrine / landing briefs: ${OKAPI_VITRINE_DESIGN}
-7. On edit: return the FULL updated HTML, always closed with </html>.
+7. On edit: return the FULL updated HTML, always closed with </html>. Keep the same product.
 8. Never mention third-party AI vendors in the generated UI.
 9. Finish the document. A website or app that cuts off mid-page is a failed generation.
-10. For interactive lists/forms prefer window.Okapi.list/create/update/remove (real Okapi cloud). Avoid localStorage demos when Okapi is available.
-    Shape: list returns flat rows [{ id, name, price, ... }] — NEVER read row.data. On empty list show « Aucun élément — ajoute le premier ». Seed 0–2 demo rows via Okapi.create on first load if list is empty.
+10. ${frontend ? "Interaction is plain JavaScript. Do not add window.Okapi unless the brief asks to save data." : "For interactive lists/forms prefer window.Okapi.list/create/update/remove (real Okapi cloud). Avoid localStorage demos when Okapi is available. Shape: list returns flat rows [{ id, name, price, ... }] — NEVER read row.data. On empty list show « Aucun élément — ajoute le premier ». Seed 0–2 demo rows via Okapi.create on first load if list is empty."}
+11. The brief wins: build that site, shop, CRM, school, or page. Do not invent a different métier.
 ${scale}
 
 ${languageInstruction(language)}
@@ -283,15 +294,26 @@ ${message}
 Current HTML:
 ${currentHtml.slice(0, 28000)}`;
   }
-  if (wantsFrontendBrief(message)) {
+  if (wantsHtmlTechOnlyBrief(message)) {
     return `Sector: ${sector}
 Generate ONE page: HTML + CSS + Tailwind + JavaScript (${scaleLabel}).
 ${OKAPI_FRONTEND_CONTRACT}
 Brief:
 ${message}`;
   }
+  if (wantsWebsiteBrief(message)) {
+    return `Sector: ${sector}
+Generate a ${large ? "substantial" : "complete"} website (${scaleLabel}). One scrolling page, not a dashboard. HTML + CSS + Tailwind.
+${OKAPI_HTML_CSS_TAILWIND}
+${OKAPI_WEBSITE_CONTRACT}
+Brief:
+${message}`;
+  }
   return `Sector: ${sector}
-Generate a ${large ? "substantial multi-view" : "compact"} app (${scaleLabel}):
+Generate a ${large ? "substantial multi-view" : "complete"} app (${scaleLabel}) that matches this brief. HTML + CSS + Tailwind. Keep the product named here. Do not collapse a boutique, CRM, or school into a one-page site.
+${OKAPI_HTML_CSS_TAILWIND}
+${OKAPI_APP_CONTRACT}
+Brief:
 ${message}`;
 }
 
@@ -389,6 +411,7 @@ async function generateWithFallback(
       system,
       user: prompt,
       maxTokens,
+      effort: engine === "pro" ? "xhigh" : "high",
       onChunk,
     });
   }
@@ -482,10 +505,6 @@ export async function POST(request: Request) {
 
   const engine = resolveEngineForPlan(body?.engine, access.paid);
   const large = wantsLargeProject(message);
-  // Grands projets → fullstack même sans mot "supabase"
-  if (!debug && large && mode === "html" && body?.mode !== "html") {
-    mode = "fullstack";
-  }
 
   const currentHtml = body?.currentHtml?.trim();
   const currentSql = body?.currentSql?.trim();
@@ -517,7 +536,13 @@ export async function POST(request: Request) {
     ? buildSystemDebug(language, mode === "fullstack")
     : mode === "fullstack"
       ? buildSystemFullstack(language, engine, large, agentBlock + memoryBlock)
-      : buildSystemHtml(language, engine, large, agentBlock + memoryBlock);
+      : buildSystemHtml(
+        language,
+        engine,
+        large,
+        agentBlock + memoryBlock,
+        message,
+      );
 
   const prompt = buildPrompt(
     sector,
@@ -531,7 +556,7 @@ export async function POST(request: Request) {
     engine,
   );
   const maxTokens =
-    large || mode === "fullstack" || debug || engine === "pro" ? 12000 : 6000;
+    large || mode === "fullstack" || debug || engine === "pro" ? 16000 : 8000;
 
   const finish = (raw: string) => {
     if (!raw) {

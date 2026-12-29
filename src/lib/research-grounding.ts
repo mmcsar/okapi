@@ -57,6 +57,31 @@ function wantsFactQuestion(message: string) {
   );
 }
 
+/** Énigme, calcul fermé, décision avec chiffres déjà donnés : pas Wikipedia. */
+function isClosedReasoningAsk(message: string) {
+  const m = normalize(message);
+  if (
+    /\b(dit vrai|disent vrai|qui ment|tous les deux|enigme|paradoxe|un seul dit)\b/.test(
+      m,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /\b[abc]\b/.test(m) &&
+    /\b(ment|vrai|verite|verites)\b/.test(m)
+  ) {
+    return true;
+  }
+  if (
+    /\d/.test(m) &&
+    /\b(marge|benefice|cout total|premier mois|cdf|usd|taux|sacs?)\b/.test(m)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function expandPlaces(query: string) {
   return query
     .replace(/\bRDC\b/gi, "République démocratique du Congo")
@@ -436,6 +461,7 @@ async function fromActualiteCdRss(query: string) {
 export function wantsResearchGrounding(message: string): boolean {
   const m = normalize(message);
   if (m.length < 8) return false;
+  if (isClosedReasoningAsk(message) && !wantsNews(message)) return false;
   if (
     /\b(redige|ecris|ecrire|draft|poste linkedin|script|discours|lettre|poeme|slogan)\b/.test(m) &&
     !wantsFactQuestion(message)
@@ -444,7 +470,7 @@ export function wantsResearchGrounding(message: string): boolean {
   }
   if (wantsNews(message) || wantsFactQuestion(message)) return true;
   if (isRdcTopic(message) && !/^(salut|bonjour|bonsoir|merci|ok|oui|non)\b/.test(m)) {
-    return wantsFactQuestion(message) || m.length >= 24;
+    return wantsFactQuestion(message);
   }
   return false;
 }

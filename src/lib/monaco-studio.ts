@@ -74,12 +74,12 @@ export function monacoReviewOptions(readOnly: boolean) {
     automaticLayout: true,
     wordWrap: "on" as const,
     tabSize: 2,
-    padding: { top: 10, bottom: 10 },
+    padding: { top: 8, bottom: 8 },
     renderLineHighlight: "none" as const,
     lineNumbers: "on" as const,
     scrollbar: {
-      verticalScrollbarSize: 8,
-      horizontalScrollbarSize: 8,
+      verticalScrollbarSize: 10,
+      horizontalScrollbarSize: 10,
       useShadows: false,
     },
     overviewRulerLanes: 0,
@@ -91,24 +91,34 @@ export function monacoReviewOptions(readOnly: boolean) {
   };
 }
 
-/** Options éditeur principal Studio. */
-export function monacoEditorOptions(readOnly: boolean) {
+/** Options éditeur principal Studio — surface type IDE (hauteur pleine, minimap, gouttière). */
+export function monacoEditorOptions(readOnly: boolean, compact = false) {
   return {
     ...monacoReviewOptions(readOnly),
-    fontSize: 13.5,
-    lineHeight: 22,
-    letterSpacing: 0.2,
-    padding: { top: 14, bottom: 18 },
+    fontSize: compact ? 13 : 14,
+    lineHeight: compact ? 20 : 22,
+    letterSpacing: 0,
+    padding: { top: 8, bottom: 12 },
+    wordWrap: compact ? ("on" as const) : ("off" as const),
+    scrollBeyondLastLine: true,
+    minimap: {
+      enabled: !compact,
+      side: "right" as const,
+      showSlider: "mouseover" as const,
+      renderCharacters: false,
+      maxColumn: 80,
+    },
     renderLineHighlight: "all" as const,
     renderLineHighlightOnlyWhenFocus: false,
     cursorBlinking: "smooth" as const,
     cursorSmoothCaretAnimation: "on" as const,
+    cursorStyle: "line" as const,
     cursorWidth: 2,
-    roundedSelection: true,
+    roundedSelection: false,
     smoothScrolling: true,
     mouseWheelZoom: true,
     formatOnPaste: true,
-    formatOnType: true,
+    formatOnType: false,
     autoClosingBrackets: "languageDefined" as const,
     autoClosingQuotes: "languageDefined" as const,
     autoIndent: "full" as const,
@@ -118,7 +128,9 @@ export function monacoEditorOptions(readOnly: boolean) {
     folding: true,
     foldingHighlight: true,
     showFoldingControls: "mouseover" as const,
-    glyphMargin: true,
+    glyphMargin: !compact,
+    lineNumbers: "on" as const,
+    lineNumbersMinChars: 3,
     renderWhitespace: "selection" as const,
     bracketPairColorization: { enabled: true },
     guides: {
@@ -138,14 +150,26 @@ export function monacoEditorOptions(readOnly: boolean) {
     },
     parameterHints: { enabled: true },
     hover: { enabled: "on" as const, delay: 280 },
-    scrollbar: {
-      verticalScrollbarSize: 10,
-      horizontalScrollbarSize: 10,
-      useShadows: true,
+    contextmenu: true,
+    links: true,
+    find: {
+      seedSearchStringFromSelection: "always" as const,
+      autoFindInSelection: "never" as const,
     },
-    overviewRulerLanes: 2,
+    scrollbar: {
+      vertical: "auto" as const,
+      horizontal: "auto" as const,
+      verticalScrollbarSize: 12,
+      horizontalScrollbarSize: 12,
+      useShadows: false,
+    },
+    overviewRulerLanes: 3,
+    overviewRulerBorder: false,
     hideCursorInOverviewRuler: false,
     accessibilitySupport: "auto" as const,
+    tabSize: 2,
+    insertSpaces: true,
+    detectIndentation: true,
   };
 }
 

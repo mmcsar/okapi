@@ -236,10 +236,10 @@ const PRODUCT_MATCH: { id: OkapiAgentId; re: RegExp }[] = [
 function productFromInstruction(instruction: string): OkapiAgentDef | null {
   const text = normAgentText(instruction);
   if (!text.trim()) return null;
-  for (const rule of PRODUCT_MATCH) {
-    if (rule.re.test(text)) return BY_ID[rule.id];
-  }
-  return null;
+  const hits = PRODUCT_MATCH.filter((rule) => rule.re.test(text));
+  if (!hits.length) return null;
+  const metier = hits.find((rule) => rule.id !== "vitrine" && rule.id !== "design");
+  return BY_ID[(metier ?? hits[0]!).id];
 }
 
 function agentFromSector(sector: string | null | undefined): OkapiAgentDef | null {

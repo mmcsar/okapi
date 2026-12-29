@@ -43,6 +43,17 @@ const createItems: NavItem[] = [
     ),
   },
   {
+    id: "documents",
+    label: "Documents",
+    hint: "Coffre",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M7 4h7l5 5v11H7z" />
+        <path d="M14 4v5h5" />
+      </svg>
+    ),
+  },
+  {
     id: "projects",
     label: "Projets",
     icon: (
@@ -269,21 +280,25 @@ export function Sidebar({
 
   return (
     <>
-      <button
-        type="button"
-        className={`okapi-nav-menu-btn fixed z-[80] rounded-xl px-3 py-2 text-sm font-semibold md:hidden ${
-          compact ? "left-3 top-3" : "left-4 top-4"
-        }`}
-        onClick={() => setMobileOpen(true)}
-      >
-        Menu
-      </button>
+      {!mobileOpen ? (
+        <button
+          type="button"
+          aria-expanded={false}
+          aria-controls="okapi-mobile-menu"
+          className={`okapi-nav-menu-btn fixed z-[90] rounded-xl px-3 py-2 text-sm font-semibold md:hidden ${
+            compact ? "left-3 top-3" : "left-4 top-4"
+          }`}
+          onClick={() => setMobileOpen(true)}
+        >
+          Menu
+        </button>
+      ) : null}
 
       {mobileOpen ? (
         <button
           type="button"
           aria-label="Fermer le menu"
-          className="fixed inset-0 z-[70] bg-okapi-ink/40 md:hidden"
+          className="fixed inset-0 z-[80] bg-okapi-ink/40 md:hidden"
           onClick={() => setMobileOpen(false)}
         />
       ) : null}
@@ -299,7 +314,8 @@ export function Sidebar({
       </aside>
 
       <aside
-        className={`okapi-nav-shell fixed inset-y-3 left-3 z-[80] flex w-[min(86vw,280px)] flex-col overflow-hidden rounded-[28px] p-3.5 transition-transform md:hidden ${
+        id="okapi-mobile-menu"
+        className={`okapi-nav-shell fixed inset-y-3 left-3 z-[90] flex w-[min(86vw,280px)] flex-col overflow-hidden rounded-[28px] p-3.5 transition-transform md:hidden ${
           mobileOpen ? "translate-x-0" : "-translate-x-[130%]"
         }`}
       >

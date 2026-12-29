@@ -1,6 +1,5 @@
 import { friendlyLlmError } from "@/lib/llm-errors";
-import { claudeComplete } from "@/lib/anthropic";
-import { missingLlmMessage, pickProviderForEngine, pickWithClaude } from "@/lib/llm-provider";
+import { missingLlmMessage, studioLlmConfigured } from "@/lib/llm-provider";
 import {
   resolveEngineForPlan,
   resolveLlmAccess,
@@ -10,10 +9,8 @@ import {
   quotaExceededResponse,
   quotaKeyFromRequest,
 } from "@/lib/llm-quota";
-import type { OkapiEngine } from "@/lib/okapi-engine";
-import { openAiComplete } from "@/lib/openai";
-import { openRouterComplete } from "@/lib/openrouter";
 import { assertBodySize } from "@/lib/security";
+import { studioComplete } from "@/lib/studio-llm";
 import { extractHtmlDocument, htmlHasToolLeak } from "@/lib/fullstack";
 import {
   formatStudioHistory,
@@ -162,48 +159,6 @@ ${multiBias ? "- This request likely needs MULTI FILE (format B)." : ""}
   - Never leave lorem ipsum, « Votre titre », or a purple gradient as the whole page.`;
 }
 
-async function complete(opts: {
-  system: string;
-  user: string;
-  engine: OkapiEngine;
-  maxTokens: number;
-  onChunk?: (text: string) => void;
-}) {
-  const provider = pickProviderForEngine(opts.engine, {
-    allowDirectGemini: false,
-  });
-  if (!provider) throw new Error(missingLlmMessage());
-
-  if (provider === "claude") {
-    return claudeComplete({
-      system: opts.system,
-      user: opts.user,
-      maxTokens: opts.maxTokens,
-      onChunk: opts.onChunk,
-    });
-  }
-  if (provider === "openai") {
-    return openAiComplete({
-      system: opts.system,
-      user: opts.user,
-      maxTokens: opts.maxTokens,
-      engine: opts.engine,
-      onChunk: opts.onChunk,
-    });
-  }
-  if (provider === "openrouter") {
-    return openRouterComplete({
-      system: opts.system,
-      user: opts.user,
-      maxTokens: opts.maxTokens,
-      engine: opts.engine,
-      reasoningEffort: opts.engine === "pro" ? "xhigh" : "high",
-      onChunk: opts.onChunk,
-    });
-  }
-  throw new Error(missingLlmMessage());
-}
-
 function makeDeltaBatcher(onDelta: (text: string) => void) {
   let buf = "";
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -260,7 +215,7 @@ export async function POST(request: Request) {
   const tooBig = assertBodySize(request, 1_500_000);
   if (tooBig) return tooBig;
 
-  if (!pickWithClaude()) {
+  if (!studioLlmConfigured()) {
     return Response.json({ error: missingLlmMessage() }, { status: 500 });
   }
 
@@ -360,11 +315,12 @@ Return format A (single file body) OR format B (JSON multi-file).`;
     onDelta?: (text: string) => void,
   ): Promise<EditResult> {
     const batcher = onDelta ? makeDeltaBatcher(onDelta) : null;
-    const raw = await complete({
+    const raw = await studioComplete({
       system,
       user,
       engine,
       maxTokens,
+      reasoningEffort: engine === "pro" ? "xhigh" : "high",
       onChunk: batcher ? (t) => batcher.push(t) : undefined,
     });
     batcher?.flush();

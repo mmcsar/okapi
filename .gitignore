@@ -17,6 +17,9 @@
 /.next/
 /out/
 
+# Monaco servi en local (copié depuis node_modules)
+/public/monaco/
+
 # production
 /build
 

@@ -1274,14 +1274,51 @@ body::after {
   }
 }
 
-/* Monaco — thème okapi-forest, coins et focus alignés Studio */
+/* Monaco — CSS local de secours si la feuille CDN ne s’applique pas */
+.monaco-editor {
+  position: relative;
+  overflow: visible;
+}
+.monaco-editor .overflow-guard {
+  position: relative;
+}
+.monaco-editor .native-edit-context,
+.monaco-editor .ime-text-area,
+.monaco-editor textarea.ime-text-area {
+  position: absolute !important;
+}
+.monaco-editor .ime-text-area {
+  opacity: 0;
+  color: transparent;
+}
+
+/* Monaco — hôte plein cadre, comme un éditeur IDE */
+.okapi-monaco-host {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  background-color: var(--okapi-studio-code);
+}
+.okapi-monaco-host > section,
+.okapi-monaco-host .monaco-editor,
+.okapi-monaco-host .monaco-editor .overflow-guard {
+  width: 100% !important;
+  height: 100% !important;
+}
+.okapi-monaco-host .monaco-editor,
+.okapi-monaco-host .monaco-editor .overflow-guard,
+.okapi-monaco-host .monaco-editor .margin,
 .okapi-studio-code .monaco-editor,
 .okapi-studio-code .monaco-editor .overflow-guard {
   background-color: var(--okapi-studio-code) !important;
 }
-.okapi-studio-code .monaco-editor .margin {
+.okapi-studio-code .monaco-editor .margin,
+.okapi-monaco-host .monaco-editor .margin {
   background-color: var(--okapi-studio-code) !important;
 }
+.okapi-monaco-host .monaco-editor .scroll-decoration,
 .okapi-studio-code .monaco-editor .scroll-decoration {
   box-shadow: #00000055 0 6px 6px -6px inset;
 }
