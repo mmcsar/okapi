@@ -182,6 +182,8 @@ function prepareSpokenText(text: string) {
 
 let audioCtx: AudioContext | null = null;
 let neuralSource: AudioBufferSourceNode | null = null;
+let neuralAudio: HTMLAudioElement | null = null;
+let neuralObjectUrl: string | null = null;
 let speakGen = 0;
 
 function sharedAudioContext() {
@@ -198,12 +200,25 @@ function sharedAudioContext() {
 function stopNeural() {
   const source = neuralSource;
   neuralSource = null;
-  if (!source) return;
-  try {
-    source.onended = null;
-    source.stop();
-  } catch {
-    /* déjà arrêté */
+  if (source) {
+    try {
+      source.onended = null;
+      source.stop();
+    } catch {
+      /* déjà arrêté */
+    }
+  }
+  if (neuralAudio) {
+    neuralAudio.onended = null;
+    neuralAudio.onerror = null;
+    neuralAudio.pause();
+    neuralAudio.removeAttribute("src");
+    neuralAudio.load();
+    neuralAudio = null;
+  }
+  if (neuralObjectUrl) {
+    URL.revokeObjectURL(neuralObjectUrl);
+    neuralObjectUrl = null;
   }
 }
 
@@ -215,6 +230,20 @@ export function unlockSpeech() {
   const synth = window.speechSynthesis;
   if (synth.paused) synth.resume();
   synth.getVoices();
+}
+
+function waitForVoices() {
+  if (!isSpeechSynthesisSupported()) return Promise.resolve([] as SpeechSynthesisVoice[]);
+  const current = window.speechSynthesis.getVoices();
+  if (current.length) return Promise.resolve(current);
+  return new Promise<SpeechSynthesisVoice[]>((resolve) => {
+    const finish = () => {
+      window.speechSynthesis.removeEventListener("voiceschanged", finish);
+      resolve(window.speechSynthesis.getVoices());
+    };
+    window.speechSynthesis.addEventListener("voiceschanged", finish);
+    window.setTimeout(finish, 1600);
+  });
 }
 
 function speakWithBrowser(
@@ -275,21 +304,35 @@ function speakWithBrowser(
   return true;
 }
 
-async function speakWithNeural(
+async function playNeuralHtml(
   gen: number,
-  ctx: AudioContext,
-  clean: string,
+  bytes: ArrayBuffer,
   opts?: { onend?: () => void },
 ) {
-  const res = await fetch("/api/speech", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: clean }),
-  });
-  if (!res.ok) throw new Error("speech");
-  if (gen !== speakGen) return;
-  const bytes = await res.arrayBuffer();
-  if (gen !== speakGen) return;
+  const blob = new Blob([bytes], { type: "audio/mpeg" });
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  neuralAudio = audio;
+  neuralObjectUrl = url;
+  audio.onended = () => {
+    if (neuralAudio === audio) neuralAudio = null;
+    if (neuralObjectUrl === url) {
+      URL.revokeObjectURL(url);
+      neuralObjectUrl = null;
+    }
+    if (gen !== speakGen) return;
+    opts?.onend?.();
+  };
+  await audio.play();
+}
+
+async function playNeuralContext(
+  gen: number,
+  ctx: AudioContext,
+  bytes: ArrayBuffer,
+  opts?: { onend?: () => void },
+) {
+  if (ctx.state === "suspended") await ctx.resume();
   const decoded = await ctx.decodeAudioData(bytes.slice(0));
   if (gen !== speakGen) return;
   const source = ctx.createBufferSource();
@@ -302,6 +345,34 @@ async function speakWithNeural(
   };
   neuralSource = source;
   source.start();
+}
+
+async function speakWithNeural(
+  gen: number,
+  clean: string,
+  opts?: { onend?: () => void },
+) {
+  const res = await fetch("/api/speech", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: clean }),
+  });
+  if (!res.ok) throw new Error("speech");
+  if (gen !== speakGen) return;
+  const bytes = await res.arrayBuffer();
+  if (gen !== speakGen) return;
+  if (!bytes.byteLength) throw new Error("speech");
+
+  try {
+    await playNeuralHtml(gen, bytes, opts);
+    return;
+  } catch {
+    stopNeural();
+  }
+
+  const ctx = sharedAudioContext();
+  if (!ctx) throw new Error("speech");
+  await playNeuralContext(gen, ctx, bytes, opts);
 }
 
 export function speakText(
@@ -325,8 +396,10 @@ export function speakText(
   const ctx = sharedAudioContext();
   if (ctx && ctx.state === "suspended") void ctx.resume();
 
-  if (french && ctx) {
-    void speakWithNeural(gen, ctx, clean, opts).catch(() => {
+  if (french) {
+    void speakWithNeural(gen, clean, opts).catch(async () => {
+      if (gen !== speakGen) return;
+      await waitForVoices();
       if (gen !== speakGen) return;
       const ok = speakWithBrowser(clean, lang, opts);
       if (!ok) opts?.onfail?.();
