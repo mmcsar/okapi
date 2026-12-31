@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { funzaMmcSecretConfigured, funzaSessionSecretConfigured } from "@/lib/funza-security/secrets";
+
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export function requestOriginAllowed(request: Request) {
@@ -35,9 +37,7 @@ export function originRejected() {
 
 export function productionSecretsReady() {
   if (process.env.NODE_ENV !== "production") return true;
-  const session = process.env.FUNZA_SESSION_SECRET?.trim() || "";
-  const mmc = process.env.FUNZA_MMC_SECRET?.trim() || "";
-  return Boolean(session && session !== "funza-dev-session" && mmc && mmc !== "funza-mmc");
+  return funzaSessionSecretConfigured() && funzaMmcSecretConfigured();
 }
 
 export function clipText(value: unknown, max: number) {

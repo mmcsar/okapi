@@ -1,13 +1,11 @@
 import { createHmac, timingSafeEqual } from "crypto";
 
+import { funzaMmcSecret } from "@/lib/funza-security/secrets";
+
 export const MMC_COOKIE = "funza_mmc_session";
 
 function secret() {
-  const value = process.env.FUNZA_MMC_SECRET?.trim() || "";
-  if (process.env.NODE_ENV === "production" && (!value || value === "funza-mmc")) {
-    throw new Error("FUNZA_MMC_SECRET manquant.");
-  }
-  return value || process.env.FUNZA_SESSION_SECRET?.trim() || "funza-mmc";
+  return funzaMmcSecret();
 }
 
 function sign(value: string) {
@@ -37,11 +35,11 @@ export function mmcSessionValid(token: string | undefined | null) {
   if (!token) return false;
   const [payload, signature] = token.split(".");
   if (!payload || !signature) return false;
-  const expected = sign(payload);
-  const left = Buffer.from(signature);
-  const right = Buffer.from(expected);
-  if (left.length !== right.length || !timingSafeEqual(left, right)) return false;
   try {
+    const expected = sign(payload);
+    const left = Buffer.from(signature);
+    const right = Buffer.from(expected);
+    if (left.length !== right.length || !timingSafeEqual(left, right)) return false;
     const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { role?: string; at?: number };
     if (parsed.role !== "mmc" || typeof parsed.at !== "number") return false;
     return Date.now() - parsed.at <= 12 * 60 * 60 * 1000;

@@ -2,6 +2,8 @@ import { randomUUID } from "crypto";
 import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
 
+import { funzaMmcSecretConfigured, funzaSessionSecretConfigured } from "@/lib/funza-security/secrets";
+
 export type AuditKind =
   | "mmc_login_ok"
   | "mmc_login_fail"
@@ -64,8 +66,8 @@ export async function securityOverview() {
   const events = await listAuditEvents();
   const since = Date.now() - 24 * 60 * 60 * 1000;
   const recent = events.filter((event) => new Date(event.at).getTime() >= since);
-  const mmcSecret = process.env.FUNZA_MMC_SECRET?.trim();
-  const sessionSecret = process.env.FUNZA_SESSION_SECRET?.trim();
+  const mmcSecret = funzaMmcSecretConfigured();
+  const sessionSecret = funzaSessionSecretConfigured();
 
   return {
     failedLogins24h: recent.filter((event) => event.kind === "mmc_login_fail").length,
@@ -121,17 +123,16 @@ export async function securityOverview() {
       {
         id: "mmc-secret",
         label: "Clé MMC",
-        ok: Boolean(mmcSecret && mmcSecret !== "funza-mmc"),
-        detail: mmcSecret && mmcSecret !== "funza-mmc" ? "Une clé MMC dédiée est configurée." : "La clé locale par défaut est encore utilisée.",
+        ok: mmcSecret,
+        detail: mmcSecret ? "Une clé MMC est configurée." : "La clé locale par défaut est encore utilisée.",
       },
       {
         id: "session-secret",
         label: "Secret de session",
-        ok: Boolean(sessionSecret && sessionSecret !== "funza-dev-session"),
-        detail:
-          sessionSecret && sessionSecret !== "funza-dev-session"
-            ? "Le secret de session FUNZA est configuré."
-            : "Le secret de session local par défaut est encore utilisé.",
+        ok: sessionSecret,
+        detail: sessionSecret
+          ? "Le secret de session FUNZA est configuré."
+          : "Le secret de session local par défaut est encore utilisé.",
       },
       {
         id: "school-office",

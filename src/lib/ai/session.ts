@@ -4,6 +4,7 @@ import path from "path";
 
 import { schoolBySlug } from "@/lib/ai/schools";
 import type { AiRole } from "@/lib/ai/types";
+import { funzaSessionSecret } from "@/lib/funza-security/secrets";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/funza-supabase/admin";
 
 export type AccessStatus = "pending" | "active" | "refused" | "suspended";
@@ -32,16 +33,8 @@ type Store = { accounts: FunzaAccount[] };
 
 const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-function secret() {
-  const value = process.env.FUNZA_SESSION_SECRET?.trim() || "";
-  if (process.env.NODE_ENV === "production" && (!value || value === "funza-dev-session")) {
-    throw new Error("FUNZA_SESSION_SECRET manquant.");
-  }
-  return value || "funza-dev-session";
-}
-
 function sign(value: string) {
-  return createHmac("sha256", secret()).update(value).digest("base64url");
+  return createHmac("sha256", funzaSessionSecret()).update(value).digest("base64url");
 }
 
 export function encodeSession(accountId: string) {
@@ -53,11 +46,11 @@ export function decodeSession(token: string | undefined | null) {
   if (!token) return null;
   const [payload, signature] = token.split(".");
   if (!payload || !signature) return null;
-  const expected = sign(payload);
-  const left = Buffer.from(signature);
-  const right = Buffer.from(expected);
-  if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
   try {
+    const expected = sign(payload);
+    const left = Buffer.from(signature);
+    const right = Buffer.from(expected);
+    if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
     const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { id?: string; at?: number };
     if (!parsed.id || typeof parsed.at !== "number") return null;
     if (Date.now() - parsed.at > SESSION_MAX_AGE_MS) return null;
