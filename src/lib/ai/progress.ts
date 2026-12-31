@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
-import path from "path";
 
+import { okapiDataDir, okapiDataFile } from "@/lib/data-dir";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/funza-supabase/admin";
 
 export type SubjectProgress = {
@@ -26,8 +26,6 @@ export type ProgressEvent = {
   maxScore?: number;
 };
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "funza-progress.json");
 
 const SUBJECTS = ["Mathématiques", "Physique", "Chimie", "Français", "Histoire", "Géographie", "Biologie", "Anglais", "Culture générale", "Dissertation"];
 
@@ -48,7 +46,7 @@ function emptyProgress(accountId: string): FunzaProgress {
 
 async function readStore(): Promise<Store> {
   try {
-    const raw = await readFile(DATA_FILE, "utf8");
+    const raw = await readFile(okapiDataFile("funza-progress.json"), "utf8");
     const parsed = JSON.parse(raw) as Store;
     return { progress: Array.isArray(parsed.progress) ? parsed.progress : [] };
   } catch {
@@ -57,8 +55,8 @@ async function readStore(): Promise<Store> {
 }
 
 async function writeStore(store: Store) {
-  await mkdir(DATA_DIR, { recursive: true });
-  await writeFile(DATA_FILE, JSON.stringify(store, null, 2), "utf8");
+  await mkdir(okapiDataDir(), { recursive: true });
+  await writeFile(okapiDataFile("funza-progress.json"), JSON.stringify(store, null, 2), "utf8");
 }
 
 function normalizeSubject(subject?: string) {

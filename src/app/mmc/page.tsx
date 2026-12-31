@@ -232,19 +232,23 @@ export default function AdminPage() {
   async function login(event: FormEvent) {
     event.preventDefault();
     setError("");
-    const response = await fetch("/api/mmc/login", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ secret }),
-    });
-    const data = (await response.json()) as { error?: string };
-    if (!response.ok) {
-      setError(data.error || "Clé MMC incorrecte.");
-      return;
+    try {
+      const response = await fetch("/api/mmc/login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ secret }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setError(data.error || "Clé MMC incorrecte.");
+        return;
+      }
+      setSecret("");
+      await loadOverview();
+    } catch {
+      setError("Connexion MMC impossible.");
     }
-    setSecret("");
-    await loadOverview();
   }
 
   async function decide(id: string, status: AccessStatus) {

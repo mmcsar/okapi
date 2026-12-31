@@ -1,9 +1,12 @@
 import { mkdir, readdir, readFile, stat, unlink, writeFile } from "fs/promises";
 import path from "path";
 
+import { okapiDataDir } from "@/lib/data-dir";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/funza-supabase/admin";
 
-const DATA_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), ".data", "avatars");
+function avatarDir() {
+  return okapiDataDir("avatars");
+}
 const MAX_BYTES = 1_500_000;
 
 const TYPES = {
@@ -41,7 +44,7 @@ function mimeFromExt(ext: AvatarExt) {
 
 async function avatarFiles(accountId: string) {
   try {
-    const files = await readdir(DATA_DIR);
+    const files = await readdir(avatarDir());
     return files.filter((file) => file.startsWith(`${accountId}.`));
   } catch {
     return [];
@@ -64,7 +67,7 @@ export async function avatarMeta(accountId: string) {
   if (!file) return null;
   const ext = file.split(".").pop() as AvatarExt | undefined;
   if (!ext || !["jpg", "png", "webp"].includes(ext)) return null;
-  const filePath = path.join(DATA_DIR, file);
+  const filePath = path.join(avatarDir(), file);
   const info = await stat(filePath);
   return {
     path: filePath,
@@ -83,7 +86,7 @@ export async function readAvatar(accountId: string) {
 
   const meta = await avatarMeta(accountId);
   if (!meta || !("path" in meta) || !meta.path) return null;
-  const bytes = await readFile(path.join(DATA_DIR, path.basename(meta.path)));
+  const bytes = await readFile(path.join(avatarDir(), path.basename(meta.path)));
   return { bytes, mime: meta.mime };
 }
 
@@ -108,10 +111,11 @@ export async function saveAvatar(accountId: string, input: Blob) {
     return;
   }
 
-  await mkdir(DATA_DIR, { recursive: true });
+  const dir = avatarDir();
+  await mkdir(dir, { recursive: true });
   const previous = await avatarFiles(accountId);
-  await Promise.all(previous.map((file) => unlink(path.join(DATA_DIR, file)).catch(() => undefined)));
-  await writeFile(path.join(DATA_DIR, `${accountId}.${ext}`), bytes);
+  await Promise.all(previous.map((file) => unlink(path.join(dir, file)).catch(() => undefined)));
+  await writeFile(path.join(dir, `${accountId}.${ext}`), bytes);
 }
 
 export async function presentAccount<T extends { id: string }>(account: T) {

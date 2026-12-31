@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { mkdir, readFile, writeFile } from "fs/promises";
-import path from "path";
 
+import { okapiDataDir, okapiDataFile } from "@/lib/data-dir";
 import { funzaMmcSecretConfigured, funzaSessionSecretConfigured } from "@/lib/funza-security/secrets";
 
 export type AuditKind =
@@ -25,13 +25,11 @@ export type AuditEvent = {
 
 type Store = { events: AuditEvent[] };
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "funza-audit.json");
 const MAX_EVENTS = 400;
 
 async function readStore(): Promise<Store> {
   try {
-    const raw = await readFile(DATA_FILE, "utf8");
+    const raw = await readFile(okapiDataFile("funza-audit.json"), "utf8");
     const parsed = JSON.parse(raw) as Store;
     return { events: Array.isArray(parsed.events) ? parsed.events : [] };
   } catch {
@@ -40,21 +38,25 @@ async function readStore(): Promise<Store> {
 }
 
 async function writeStore(store: Store) {
-  await mkdir(DATA_DIR, { recursive: true });
-  await writeFile(DATA_FILE, JSON.stringify(store, null, 2), "utf8");
+  await mkdir(okapiDataDir(), { recursive: true });
+  await writeFile(okapiDataFile("funza-audit.json"), JSON.stringify(store, null, 2), "utf8");
 }
 
 export async function recordAudit(kind: AuditKind, ip: string, detail: string) {
-  const store = await readStore();
-  store.events.unshift({
-    id: randomUUID(),
-    kind,
-    at: new Date().toISOString(),
-    ip,
-    detail: detail.slice(0, 240),
-  });
-  store.events = store.events.slice(0, MAX_EVENTS);
-  await writeStore(store);
+  try {
+    const store = await readStore();
+    store.events.unshift({
+      id: randomUUID(),
+      kind,
+      at: new Date().toISOString(),
+      ip,
+      detail: detail.slice(0, 240),
+    });
+    store.events = store.events.slice(0, MAX_EVENTS);
+    await writeStore(store);
+  } catch {
+    // Journal local indisponible : la requête FUNZA continue.
+  }
 }
 
 export async function listAuditEvents() {

@@ -6,6 +6,8 @@ import mammoth from "mammoth";
 import { PDFParse } from "pdf-parse";
 import { createWorker } from "tesseract.js";
 
+import { okapiDataDir } from "@/lib/data-dir";
+
 export type ImportedKind = "image" | "pdf" | "word";
 
 export type ImportedDocument = {
@@ -56,8 +58,12 @@ async function extractWord(buffer: Buffer) {
 }
 
 async function extractImage(buffer: Buffer) {
-  const tessdata = path.join(process.cwd(), ".data", "tesseract");
-  await mkdir(tessdata, { recursive: true });
+  const tessdata = okapiDataDir("tesseract");
+  try {
+    await mkdir(tessdata, { recursive: true });
+  } catch {
+    // Cache OCR indisponible : Tesseract peut quand même lire l'image.
+  }
   const localLang = existsSync(path.join(tessdata, "fra.traineddata.gz")) || existsSync(path.join(tessdata, "fra.traineddata"));
   const worker = await createWorker("fra", 1, {
     ...(localLang ? { langPath: tessdata, gzip: existsSync(path.join(tessdata, "fra.traineddata.gz")) } : {}),

@@ -1,14 +1,12 @@
 import { randomUUID } from "crypto";
 import { mkdir, readFile, writeFile } from "fs/promises";
-import path from "path";
 
 import type { FunzaChatItem, FunzaConversation, FunzaConversationSummary } from "@/lib/ai/conversation-types";
 import { schoolUuidBySlug } from "@/lib/ai/schools";
 import type { AiCorrection, AiCorrectionItem, AiDictation, AiIllustration, AiQuiz, AiQuizQuestion, AiReply } from "@/lib/ai/types";
+import { okapiDataDir, okapiDataFile } from "@/lib/data-dir";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/funza-supabase/admin";
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "funza-conversations.json");
 const MAX_CONVERSATIONS = 50;
 const MAX_MESSAGES = 80;
 const MAX_TEXT = 8000;
@@ -24,7 +22,7 @@ type Store = { conversations: StoredConversation[] };
 
 async function readStore(): Promise<Store> {
   try {
-    const raw = await readFile(DATA_FILE, "utf8");
+    const raw = await readFile(okapiDataFile("funza-conversations.json"), "utf8");
     const parsed = JSON.parse(raw) as Store;
     return { conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [] };
   } catch {
@@ -33,8 +31,8 @@ async function readStore(): Promise<Store> {
 }
 
 async function writeStore(store: Store) {
-  await mkdir(DATA_DIR, { recursive: true });
-  await writeFile(DATA_FILE, JSON.stringify(store, null, 2), "utf8");
+  await mkdir(okapiDataDir(), { recursive: true });
+  await writeFile(okapiDataFile("funza-conversations.json"), JSON.stringify(store, null, 2), "utf8");
 }
 
 function clip(value: unknown, max = MAX_TEXT) {

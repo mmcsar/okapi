@@ -24,17 +24,21 @@ export async function POST(request: Request) {
   const account = await accountFromRequest(request);
   const mmc = mmcFromRequest(request);
 
-  await recordVisit({
-    visitorId,
-    path,
-    ip,
-    device: deviceLabel(request.headers.get("user-agent")),
-    accountId: mmc ? undefined : account?.id,
-    fullName: mmc ? undefined : account?.fullName,
-    role: mmc ? undefined : account?.role,
-    schoolName: mmc ? undefined : account?.schoolName,
-    mmc,
-  });
+  try {
+    await recordVisit({
+      visitorId,
+      path,
+      ip,
+      device: deviceLabel(request.headers.get("user-agent")),
+      accountId: mmc ? undefined : account?.id,
+      fullName: mmc ? undefined : account?.fullName,
+      role: mmc ? undefined : account?.role,
+      schoolName: mmc ? undefined : account?.schoolName,
+      mmc,
+    });
+  } catch {
+    // Le journal de visites ne doit pas bloquer la navigation.
+  }
 
   const response = NextResponse.json({ ok: true });
   response.cookies.set(VISITOR_COOKIE, visitorId, sessionCookie(60 * 60 * 24 * 180));

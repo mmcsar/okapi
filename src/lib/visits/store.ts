@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { mkdir, readFile, writeFile } from "fs/promises";
-import path from "path";
+
+import { okapiDataDir, okapiDataFile } from "@/lib/data-dir";
 
 export const VISITOR_COOKIE = "funza_vid";
 
@@ -20,13 +21,11 @@ export type VisitRecord = {
 
 type Store = { visits: VisitRecord[] };
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "funza-visits.json");
 const MAX_VISITS = 2500;
 
 async function readStore(): Promise<Store> {
   try {
-    const raw = await readFile(DATA_FILE, "utf8");
+    const raw = await readFile(okapiDataFile("funza-visits.json"), "utf8");
     const parsed = JSON.parse(raw) as Store;
     return { visits: Array.isArray(parsed.visits) ? parsed.visits : [] };
   } catch {
@@ -35,8 +34,8 @@ async function readStore(): Promise<Store> {
 }
 
 async function writeStore(store: Store) {
-  await mkdir(DATA_DIR, { recursive: true });
-  await writeFile(DATA_FILE, JSON.stringify(store, null, 2), "utf8");
+  await mkdir(okapiDataDir(), { recursive: true });
+  await writeFile(okapiDataFile("funza-visits.json"), JSON.stringify(store, null, 2), "utf8");
 }
 
 export function visitorIdFromRequest(request: Request) {

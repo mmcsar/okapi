@@ -1,14 +1,12 @@
 import { randomUUID } from "crypto";
 import { mkdir, readFile, writeFile } from "fs/promises";
-import path from "path";
 
 import { schoolUuidBySlug } from "@/lib/ai/schools";
 import type { TeacherPrep, TeacherPrepKind, TeacherPrepSummary } from "@/lib/ai/teacher-prep-types";
 import type { AiReply, TeacherPack } from "@/lib/ai/types";
+import { okapiDataDir, okapiDataFile } from "@/lib/data-dir";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/funza-supabase/admin";
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "funza-teacher-preps.json");
 const MAX_PREPS = 60;
 
 type StoredPrep = TeacherPrep & {
@@ -22,7 +20,7 @@ const KINDS: TeacherPrepKind[] = ["interrogation", "dictee", "lecon", "quiz", "c
 
 async function readStore(): Promise<Store> {
   try {
-    const raw = await readFile(DATA_FILE, "utf8");
+    const raw = await readFile(okapiDataFile("funza-teacher-preps.json"), "utf8");
     const parsed = JSON.parse(raw) as Store;
     return { preps: Array.isArray(parsed.preps) ? parsed.preps : [] };
   } catch {
@@ -31,8 +29,8 @@ async function readStore(): Promise<Store> {
 }
 
 async function writeStore(store: Store) {
-  await mkdir(DATA_DIR, { recursive: true });
-  await writeFile(DATA_FILE, JSON.stringify(store, null, 2), "utf8");
+  await mkdir(okapiDataDir(), { recursive: true });
+  await writeFile(okapiDataFile("funza-teacher-preps.json"), JSON.stringify(store, null, 2), "utf8");
 }
 
 function clip(value: unknown, max = 4000) {

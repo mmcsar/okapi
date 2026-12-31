@@ -1,8 +1,8 @@
 import { randomUUID } from "crypto";
 import { mkdir, readFile, writeFile } from "fs/promises";
-import path from "path";
 
 import { ACCOUNT_SCHOOLS } from "@/lib/ai/school-catalog";
+import { okapiDataDir, okapiDataFile } from "@/lib/data-dir";
 import { supabaseAdmin, supabaseConfigured } from "@/lib/funza-supabase/admin";
 
 export type SchoolStatus = "pending" | "active" | "suspended";
@@ -22,8 +22,6 @@ type Store = {
   schools: LocalSchool[];
 };
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "funza-mmc.json");
 
 function seedSchools(): LocalSchool[] {
   return ACCOUNT_SCHOOLS.map((school) => ({
@@ -48,7 +46,7 @@ function slugify(name: string, city: string) {
 
 async function readStore(): Promise<Store> {
   try {
-    const raw = await readFile(DATA_FILE, "utf8");
+    const raw = await readFile(okapiDataFile("funza-mmc.json"), "utf8");
     const parsed = JSON.parse(raw) as Store;
     const schools = Array.isArray(parsed.schools) && parsed.schools.length ? parsed.schools : seedSchools();
     return { schools };
@@ -58,8 +56,8 @@ async function readStore(): Promise<Store> {
 }
 
 async function writeStore(store: Store) {
-  await mkdir(DATA_DIR, { recursive: true });
-  await writeFile(DATA_FILE, JSON.stringify(store, null, 2), "utf8");
+  await mkdir(okapiDataDir(), { recursive: true });
+  await writeFile(okapiDataFile("funza-mmc.json"), JSON.stringify(store, null, 2), "utf8");
 }
 
 function planLabel(plan: string) {
@@ -99,7 +97,7 @@ export async function listMmcSchools(): Promise<MmcSchool[]> {
 
 async function fileExists() {
   try {
-    await readFile(DATA_FILE, "utf8");
+    await readFile(okapiDataFile("funza-mmc.json"), "utf8");
     return true;
   } catch {
     return false;

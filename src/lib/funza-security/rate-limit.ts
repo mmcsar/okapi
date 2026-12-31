@@ -1,18 +1,17 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
-import path from "path";
+
+import { okapiDataDir, okapiDataFile } from "@/lib/data-dir";
 
 type Bucket = { count: number; resetAt: number };
 
 const buckets = new Map<string, Bucket>();
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "funza-locks.json");
 let loaded = false;
 
 async function loadPersisted() {
   if (loaded) return;
   loaded = true;
   try {
-    const raw = await readFile(DATA_FILE, "utf8");
+    const raw = await readFile(okapiDataFile("funza-locks.json"), "utf8");
     const parsed = JSON.parse(raw) as Record<string, Bucket>;
     const now = Date.now();
     for (const [key, bucket] of Object.entries(parsed)) {
@@ -29,8 +28,12 @@ async function persist() {
   for (const [key, bucket] of buckets) {
     if (key.startsWith("mmc-login:") && bucket.resetAt > now) payload[key] = bucket;
   }
-  await mkdir(DATA_DIR, { recursive: true });
-  await writeFile(DATA_FILE, JSON.stringify(payload, null, 2), "utf8");
+  try {
+    await mkdir(okapiDataDir(), { recursive: true });
+    await writeFile(okapiDataFile("funza-locks.json"), JSON.stringify(payload, null, 2), "utf8");
+  } catch {
+    // Disque lecture seule en production : les verrous restent en mémoire.
+  }
 }
 
 export async function tooManyRequests(key: string, max: number, windowMs: number) {
