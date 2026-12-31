@@ -40,6 +40,9 @@ yarn-error.log*
 # comptes scolaires FUNZA en local
 .data/
 
+# fichiers temporaires Supabase CLI
+supabase/.temp/
+
 # local tooling
 .mcp.json
 .vercel

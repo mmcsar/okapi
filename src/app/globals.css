@@ -802,33 +802,25 @@ body::after {
 }
 
 .okapi-chat-bubble--user {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 36%),
-    linear-gradient(
-      145deg,
-      var(--okapi-write-hi) 0%,
-      var(--okapi-write) 44%,
-      var(--okapi-write-deep) 100%
-    );
-  color: #fff;
-  border: 1px solid rgba(255, 244, 214, 0.32);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.38) inset,
-    0 -8px 18px rgba(10, 48, 30, 0.2) inset,
-    0 14px 28px rgba(20, 90, 58, 0.22),
-    0 4px 10px rgba(20, 38, 28, 0.08);
+  background: rgba(214, 230, 220, 0.88);
+  color: #102018;
+  border: 1px solid rgba(27, 79, 58, 0.12);
+  box-shadow: none;
+  backdrop-filter: blur(10px);
 }
 
 .okapi-chat-bubble--user .okapi-chat-actions button {
-  border-color: rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.22) inset;
+  border-color: transparent;
+  background: transparent;
+  color: rgba(27, 79, 58, 0.78);
+  box-shadow: none;
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
 }
 
 .okapi-chat-bubble--user .okapi-chat-actions button:hover {
-  background: rgba(255, 255, 255, 0.28);
-  color: #fff;
+  background: transparent;
+  color: var(--okapi-forest);
 }
 
 .okapi-chat-copy {
@@ -847,7 +839,7 @@ body::after {
 }
 
 .okapi-chat-bubble--user .okapi-chat-link {
-  color: #fff;
+  color: var(--okapi-forest);
 }
 
 .okapi-chat-bubble--assistant {
@@ -870,12 +862,8 @@ body::after {
 
 @media (hover: hover) and (pointer: fine) {
   .okapi-chat-bubble--user:hover {
-    transform: translate3d(-2px, -3px, 0) rotateX(2deg) rotateY(-3deg);
-    box-shadow:
-      0 1px 0 rgba(255, 255, 255, 0.42) inset,
-      0 -8px 18px rgba(10, 48, 30, 0.18) inset,
-      0 18px 34px rgba(20, 90, 58, 0.28),
-      0 6px 12px rgba(20, 38, 28, 0.1);
+    transform: none;
+    box-shadow: none;
   }
 
   .okapi-chat-bubble--assistant:hover {

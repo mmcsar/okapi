@@ -1592,12 +1592,18 @@ export function HomeDashboard({
         // Jamais Studio pour une image — reste sur Accueil Agent
         setStudioHandoffReady(false);
         setDevMode(false);
+        const imagePrompt = extractImagePrompt(trimmed);
+        if (imagePrompt.length < 3) {
+          throw new Error(
+            "Décris le sujet de l’image, par exemple : crée une image d’un marché à Kinshasa.",
+          );
+        }
         const imgRes = await fetch("/api/image", {
           method: "POST",
           signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            prompt: extractImagePrompt(trimmed),
+            prompt: imagePrompt,
           }),
         });
         const imgData = (await imgRes.json().catch(() => null)) as {
@@ -2188,7 +2194,7 @@ export function HomeDashboard({
                       raw,
                     )
                   ? raw
-                  : /^Okapi\b|^Le crédit\b|^Trop de\b|^Réponse Okapi\b/i.test(raw)
+                  : /^Okapi\b|^Okapi AI\b|^Le crédit\b|^Trop de\b|^Réponse Okapi\b/i.test(raw)
                     ? raw
                     : "Okapi n’a pas pu répondre. Réessaie dans quelques secondes.";
       setStatus(soft);
@@ -2403,7 +2409,7 @@ export function HomeDashboard({
                       src={msg.imageUrl}
                       alt={
                         msg.role === "assistant"
-                          ? "Image générée par Okapi"
+                          ? "Image Okapi AI"
                           : "Pièce jointe"
                       }
                       loading="eager"
@@ -2447,11 +2453,7 @@ export function HomeDashboard({
                     <button
                       type="button"
                       onClick={() => setLightboxUrl(msg.imageUrl!)}
-                      className={`text-[11px] font-semibold underline-offset-2 hover:underline ${
-                        msg.role === "user"
-                          ? "text-white/85"
-                          : "text-okapi-forest/80"
-                      }`}
+                      className="text-[11px] font-semibold text-okapi-forest/80 underline-offset-2 hover:underline"
                     >
                       Ouvrir
                     </button>
@@ -2465,11 +2467,7 @@ export function HomeDashboard({
                             : `okapi-image-${i + 1}.jpg`,
                         )
                       }
-                      className={`text-[11px] font-semibold underline-offset-2 hover:underline ${
-                        msg.role === "user"
-                          ? "text-white/85"
-                          : "text-okapi-forest/80"
-                      }`}
+                      className="text-[11px] font-semibold text-okapi-forest/80 underline-offset-2 hover:underline"
                     >
                       Télécharger
                     </button>

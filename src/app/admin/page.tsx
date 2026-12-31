@@ -6,10 +6,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AdminAudienceDashboard } from "@/components/admin-audience-dashboard";
 import { AdminClientsDashboard } from "@/components/admin-clients-dashboard";
 import { AdminExecutiveDashboard } from "@/components/admin-executive-dashboard";
+import { AdminFunzaDashboard } from "@/components/admin-funza-dashboard";
 import { AdminOpsDashboard } from "@/components/admin-ops-dashboard";
 import { AdminSystemDashboard } from "@/components/admin-system-dashboard";
 
-type AdminTab = "ops" | "clients" | "executive" | "audience" | "system";
+type AdminTab = "funza" | "ops" | "clients" | "executive" | "audience" | "system";
 type LoginStep = "password" | "setup" | "totp";
 
 function formatPhone(phone: string) {
@@ -31,7 +32,7 @@ export default function AdminPage() {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<AdminTab>("ops");
+  const [tab, setTab] = useState<AdminTab>("funza");
 
   useEffect(() => {
     void (async () => {
@@ -247,9 +248,10 @@ export default function AdminPage() {
           </div>
         </header>
 
-        <div className="flex gap-1 border-b border-[var(--okapi-stroke)] px-5 pt-3">
+        <div className="flex gap-1 overflow-x-auto border-b border-[var(--okapi-stroke)] px-5 pt-3">
           {(
             [
+              { id: "funza" as const, label: "FUNZA" },
               { id: "ops" as const, label: "Ops MMC" },
               { id: "clients" as const, label: "Clients" },
               { id: "executive" as const, label: "Exécutif" },
@@ -273,7 +275,9 @@ export default function AdminPage() {
         </div>
 
         <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-6">
-          {tab === "ops" ? (
+          {tab === "funza" ? (
+            <AdminFunzaDashboard />
+          ) : tab === "ops" ? (
             <AdminOpsDashboard />
           ) : tab === "clients" ? (
             <AdminClientsDashboard />

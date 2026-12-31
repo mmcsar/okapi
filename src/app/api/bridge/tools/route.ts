@@ -1,44 +1,20 @@
 import { bridgeAuthorized } from "@/lib/ai/bridge";
 import { synthesizeFrenchSpeech } from "@/lib/ai/tts";
-import { generateOpenRouterImage, openRouterConfigured } from "@/lib/openrouter";
+import { generateOkapiImage, okapiImageConfigured } from "@/lib/okapi-image";
+import { searchOkapiImage } from "@/lib/okapi-image-search";
 import { clipText } from "@/lib/funza-security/guard";
 import { tooManyRequests } from "@/lib/funza-security/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-function imageCandidateUrls(prompt: string, seed: number) {
-  const q = encodeURIComponent(prompt.replace(/[^\w\s\-.,]/gi, " ").replace(/\s+/g, " ").trim().slice(0, 120));
-  return [
-    `https://image.pollinations.ai/prompt/${q}?width=768&height=512&nologo=true&seed=${seed}`,
-    `https://pollinations.ai/p/${q}?width=768&height=512&nologo=true&seed=${seed}`,
-  ];
-}
-
 async function okapiImage(prompt: string) {
-  if (openRouterConfigured()) {
-    const generated = await generateOpenRouterImage(prompt, { timeoutMs: 45_000 });
+  if (okapiImageConfigured()) {
+    const generated = await generateOkapiImage(prompt, { timeoutMs: 35_000 });
     if (generated?.dataUrl) return generated.dataUrl;
   }
-  const seed = Math.floor(Math.random() * 99999);
-  for (const candidate of imageCandidateUrls(prompt, seed)) {
-    try {
-      const res = await fetch(candidate, {
-        signal: AbortSignal.timeout(20_000),
-        headers: { Accept: "image/*,*/*" },
-        cache: "no-store",
-      });
-      if (!res.ok) continue;
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length < 800) continue;
-      const mime = (res.headers.get("content-type") || "image/jpeg").split(";")[0]!;
-      if (!mime.startsWith("image/")) continue;
-      return `data:${mime};base64,${buf.toString("base64")}`;
-    } catch {
-      /* suivant */
-    }
-  }
-  return null;
+  const found = await searchOkapiImage(prompt);
+  return found?.dataUrl ?? null;
 }
 
 export async function POST(request: Request) {

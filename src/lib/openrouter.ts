@@ -669,8 +669,8 @@ export function openRouterImageModels(): string[] {
   const list = [
     primary,
     // Catalogue Image API OpenRouter (Opus / Claude ne génèrent pas d’images)
-    "google/gemini-2.5-flash-image",
     "google/gemini-3.1-flash-image",
+    "google/gemini-2.5-flash-image",
     "google/gemini-3.1-flash-lite-image",
     "black-forest-labs/flux.2-flex",
     "black-forest-labs/flux.2-pro",
@@ -769,7 +769,7 @@ export async function generateOpenRouterImage(
   if (!openRouterConfigured()) return null;
   const key = requireOpenRouterKey();
   const timeoutMs = opts?.timeoutMs ?? 55_000;
-  const userPrompt = `Generate one clear image. Subject: ${prompt.trim().slice(0, 400)}`;
+  const userPrompt = `Create exactly this image. Keep the requested subject, place, people, animals and objects. Do not replace the request with a different portrait or scene. Request: ${prompt.trim().slice(0, 400)}`;
   const models = openRouterImageModels();
   const errors: string[] = [];
 
@@ -805,7 +805,7 @@ export async function generateOpenRouterImage(
         if (imgRes.status === 402) {
           return {
             error:
-              "Crédit IA image épuisé (pas le crédit vidéo). Okapi tentera un aperçu image de secours.",
+              "Crédit IA image épuisé. Réessaie plus tard, ou vérifie le crédit image Okapi.",
           };
         }
       }
@@ -849,7 +849,7 @@ export async function generateOpenRouterImage(
         if (chatRes.status === 402) {
           return {
             error:
-              "Crédit IA image épuisé (pas le crédit vidéo). Okapi tentera un aperçu image de secours.",
+              "Crédit IA image épuisé. Réessaie plus tard, ou vérifie le crédit image Okapi.",
           };
         }
       }

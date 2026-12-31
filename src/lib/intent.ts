@@ -195,12 +195,29 @@ export function extractImagePrompt(message: string): string {
   p = p.replace(/^(okapi[,:]?\s*)/i, "");
   p = p.replace(/^(s['’]il te pla[iî]t[,:]?\s*)/i, "");
   p = p.replace(/^(peux[- ]tu|pourrais[- ]tu|svp)[,:]?\s*/i, "");
+  p = p.replace(/\bl['’]\s*image\b/gi, "image");
+  p = p.replace(/\blimage\b/gi, "image");
   p = p.replace(
-    /^(cr[eé]e[rz]?|g[eé]n[eè]re[rz]?|fabrique[rz]?|fais[- ]moi|dessine[rz]?|illustre[rz]?)(\s*moi)?\s*(une?|un|le|la|des)?\s*(image|illustration|photo|logo|visuel|dessin)\s*(de|d['’]|pour|avec|:)?\s*/i,
+    /^(cr[eé]e[rz]?|g[eé]n[eè]re[rz]?|fabrique[rz]?|fais(?:[- ]moi)?|dessine[rz]?|illustre[rz]?|montre)(\s+moi)?\s*(une?|un|le|la|des)?\s*(image|illustration|photo|logo|visuel|dessin)\s*(de|d['’]|du|des|pour|avec|:)?\s*/i,
     "",
   );
-  const out = (p.trim() || message.trim()).slice(0, 500);
-  return out.length >= 3 ? out : message.trim().slice(0, 500);
+  const out = p.trim().slice(0, 500);
+  if (out.length >= 3) return out;
+  const leftover = message
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/['’]/g, " ")
+    .replace(/\s+/g, " ");
+  if (
+    /^(okapi\s+)?(cree|creer|genere|fais|dessine|illustre|montre)?\s*(moi\s+)?(une?|la|l)?\s*(image|photo|illustration|logo|visuel|dessin)?$/.test(
+      leftover,
+    )
+  ) {
+    return "";
+  }
+  return message.trim().slice(0, 500);
 }
 
 export function wantsAppBuild(

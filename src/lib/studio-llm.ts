@@ -1,4 +1,5 @@
 import { claudeComplete } from "@/lib/anthropic";
+import { geminiComplete, geminiConfigured } from "@/lib/gemini";
 import { grokComplete } from "@/lib/grok";
 import { missingLlmMessage, pickStudioProvider } from "@/lib/llm-provider";
 import type { OkapiEngine } from "@/lib/okapi-engine";
@@ -53,12 +54,30 @@ export async function studioComplete(opts: {
     });
   }
   if (provider === "openrouter") {
-    return openRouterComplete({
+    try {
+      return await openRouterComplete({
+        system: opts.system,
+        user: opts.user,
+        maxTokens: opts.maxTokens,
+        engine: opts.engine,
+        reasoningEffort: effort,
+        onChunk: opts.onChunk,
+      });
+    } catch (error) {
+      if (!geminiConfigured()) throw error;
+      return geminiComplete({
+        system: opts.system,
+        user: opts.user,
+        maxTokens: opts.maxTokens,
+        onChunk: opts.onChunk,
+      });
+    }
+  }
+  if (provider === "gemini") {
+    return geminiComplete({
       system: opts.system,
       user: opts.user,
       maxTokens: opts.maxTokens,
-      engine: opts.engine,
-      reasoningEffort: effort,
       onChunk: opts.onChunk,
     });
   }

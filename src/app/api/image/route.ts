@@ -4,10 +4,8 @@ import {
   quotaExceededResponse,
   quotaKeyFromRequest,
 } from "@/lib/llm-quota";
-import {
-  generateOpenRouterImage,
-  openRouterConfigured,
-} from "@/lib/openrouter";
+import { generateOkapiImage, okapiImageConfigured } from "@/lib/okapi-image";
+import { searchOkapiImage } from "@/lib/okapi-image-search";
 import { assertBodySize } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -16,7 +14,7 @@ export const maxDuration = 60;
 function cleanPrompt(prompt: string) {
   return prompt
     .trim()
-    .slice(0, 220)
+    .slice(0, 400)
     .replace(/\s+/g, " ");
 }
 
@@ -29,32 +27,7 @@ export function enrichImagePrompt(prompt: string) {
   if (isDiagram) {
     return `${clean}, clean educational vector diagram, white background, black precise lines, labeled x and y axes with arrowheads, textbook schematic style, not photorealistic, not 3d render`;
   }
-  if (/\b(high quality|detailed|4k|photorealistic)\b/i.test(clean)) {
-    return clean;
-  }
-  return `${clean}, high quality, detailed`;
-}
-
-function urlPrompt(prompt: string) {
-  return enrichImagePrompt(prompt)
-    .replace(/[^\w\s\-.,]/gi, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 120);
-}
-
-/** Public candidate URLs — never include API keys (visible in the browser). */
-export function imageCandidateUrls(prompt: string, seed: number) {
-  const q = encodeURIComponent(urlPrompt(prompt));
-  return [
-    `https://image.pollinations.ai/prompt/${q}?width=768&height=512&nologo=true&seed=${seed}`,
-    `https://pollinations.ai/p/${q}?width=768&height=512&nologo=true&seed=${seed}`,
-  ];
-}
-
-export function pollinationsImageUrl(prompt: string, seed?: number) {
-  const s = typeof seed === "number" ? seed : Math.floor(Math.random() * 99999);
-  return imageCandidateUrls(prompt, s)[0]!;
+  return `Image fidèle à cette demande, sans remplacer le sujet ni inventer une autre personne: ${clean}`;
 }
 
 type Body = {
@@ -92,7 +65,7 @@ export function fallbackSvgDataUrl(prompt: string, reason?: string) {
 }
 
 /**
- * POST : cloud Okapi d’abord, sinon aperçu + tentative navigateur.
+ * POST : génération image via Gemini si la clé est posée, sinon OpenRouter.
  */
 export async function POST(request: Request) {
   const tooBig = assertBodySize(request, 50_000);
@@ -108,7 +81,10 @@ export async function POST(request: Request) {
   const prompt = body?.prompt?.trim();
   if (!prompt || prompt.length < 3) {
     return Response.json(
-      { error: "Décris l’image à créer (min. 3 caractères)." },
+      {
+        error:
+          "Décris le sujet de l’image, par exemple : crée une image d’un marché à Kinshasa.",
+      },
       { status: 400 },
     );
   }
@@ -121,11 +97,9 @@ export async function POST(request: Request) {
       ? body.seed
       : Math.floor(Math.random() * 99999);
 
-  // Images = modèles image dédiés (Gemini / Flux) — pas Opus (texte seul).
-  let openRouterNote: string | undefined;
-  if (openRouterConfigured()) {
-    const generated = await generateOpenRouterImage(prompt, {
-      timeoutMs: 55_000,
+  if (okapiImageConfigured()) {
+    const generated = await generateOkapiImage(enrichImagePrompt(prompt), {
+      timeoutMs: 35_000,
     });
     if (generated?.dataUrl) {
       return Response.json({
@@ -135,47 +109,28 @@ export async function POST(request: Request) {
         seed,
         mode: "okapi",
         provider: "okapi",
-        note: "Image générée pour ton projet Okapi.",
+        note: "Image générée par Okapi AI.",
       });
     }
-    if (generated?.error) openRouterNote = generated.error;
   }
 
-  // Secours : télécharger un aperçu côté serveur (évite CORS navigateur).
-  const candidates = imageCandidateUrls(prompt, seed);
-  for (const candidate of candidates) {
-    try {
-      const res = await fetch(candidate, {
-        signal: AbortSignal.timeout(28_000),
-        headers: { Accept: "image/*,*/*" },
-        cache: "no-store",
-      });
-      if (!res.ok) continue;
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length < 800) continue;
-      const ct = (res.headers.get("content-type") || "image/jpeg").split(";")[0]!;
-      if (!ct.startsWith("image/")) continue;
-      return Response.json({
-        ok: true,
-        url: `data:${ct};base64,${buf.toString("base64")}`,
-        prompt,
-        seed,
-        mode: "okapi",
-        provider: "okapi",
-        note:
-          openRouterNote ||
-          "Aperçu image Okapi. Réessaie plus tard pour une image cloud complète.",
-      });
-    } catch {
-      /* try next */
-    }
+  const found = await searchOkapiImage(prompt);
+  if (found?.dataUrl) {
+    return Response.json({
+      ok: true,
+      url: found.dataUrl,
+      prompt,
+      seed,
+      mode: "search",
+      provider: "okapi",
+      note: "Image Okapi AI.",
+    });
   }
 
   return Response.json(
     {
       error:
-        openRouterNote ||
-        "Impossible de générer l’image pour le moment. Vérifie le crédit IA image Okapi, puis réessaie « crée une image… ».",
+        "Okapi AI n’a pas trouvé d’image pour cette demande. Réessaie avec le sujet exact, par exemple : crée une image d’un okapi dans la forêt.",
     },
     { status: 503 },
   );

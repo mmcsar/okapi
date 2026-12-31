@@ -1,3 +1,4 @@
+import { geminiConfigured } from "@/lib/gemini";
 import { grokConfigured } from "@/lib/grok";
 import { friendlyConfigError } from "@/lib/llm-errors";
 import type { OkapiEngine } from "@/lib/okapi-engine";
@@ -73,15 +74,18 @@ export function pickProviderForEngine(
 /**
  * Studio : Opus dès que la clé Anthropic est posée, comme Accueil.
  * Grok seulement si Opus n’est pas disponible.
+ * Gemini direct sert de moteur Okapi AI si les autres clés manquent.
  */
 export function pickStudioProvider(engine: OkapiEngine): LlmProvider | null {
   if (process.env.ANTHROPIC_API_KEY?.trim()) return "claude";
   if (grokConfigured()) return "grok";
-  return pickProviderForEngine(engine, { allowDirectGemini: false });
+  const picked = pickProviderForEngine(engine, { allowDirectGemini: true });
+  if (picked) return picked;
+  return geminiConfigured() ? "gemini" : null;
 }
 
 export function studioLlmConfigured() {
-  return Boolean(pickStudioProvider("flash"));
+  return Boolean(pickStudioProvider("flash") || geminiConfigured());
 }
 
 /** User-facing — never expose env var names or providers. */
