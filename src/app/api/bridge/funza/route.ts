@@ -23,10 +23,12 @@ export async function GET(request: Request) {
       return Response.json({ error: "Pont FUNZA refusé." }, { status: 403 });
     }
   }
+  const status = funzaAiStatus();
   return Response.json({
     bridge: true,
     brain: "okapi-funza",
-    ...funzaAiStatus(),
+    ready: status.configured,
+    illustrations: true,
   });
 }
 

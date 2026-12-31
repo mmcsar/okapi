@@ -6,5 +6,9 @@ export async function GET(request: Request) {
   if (!account) {
     return Response.json({ error: "Accès en attente de validation MMC." }, { status: 403 });
   }
-  return Response.json(funzaAiStatus());
+  const status = funzaAiStatus();
+  return Response.json({
+    ready: status.configured,
+    illustrations: true,
+  });
 }
