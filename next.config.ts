@@ -25,6 +25,7 @@ const nextConfig: NextConfig = {
   },
   serverExternalPackages: [
     "pdf-parse",
+    "unpdf",
     "tesseract.js",
     "tesseract.js-core",
     "mammoth",
